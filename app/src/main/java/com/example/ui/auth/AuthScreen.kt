@@ -394,6 +394,12 @@ fun AuthScreen(
     }
 }
 
+private fun resolveGoogleWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return null
+    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
+
 private fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -404,11 +410,7 @@ private fun attemptAutoSignIn(
         onSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        return
-    }
+    val clientId = resolveGoogleWebClientId(context) ?: return
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -441,9 +443,8 @@ fun onGoogleSignInClicked(
     onError: (String) -> Unit,
     onCancelled: () -> Unit
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveGoogleWebClientId(context)
+    if (clientId == null) {
         onError("إعداد Google Sign-In غير متوفر (default_web_client_id)")
         return
     }
