@@ -56,6 +56,7 @@ import androidx.core.content.ContextCompat
 import com.example.domain.model.AttachmentRecord
 import com.example.domain.model.BarcodeScanParser
 import com.example.domain.model.ChainageEngine
+import com.example.domain.model.InspectionRequestRecord
 import com.example.domain.security.Permissions
 import com.example.ui.components.AttachmentPreviewStrip
 import com.example.ui.components.DualStageInspectionRequestCard
@@ -75,14 +76,27 @@ fun RequestsAndCameraTab(
     val digitPref = state.settings.digitPreference
     val scheme = MaterialTheme.colorScheme
 
+    val isContractor = Permissions.isContractorScoped(state.currentRole, viewModel.actorEmail)
+    val canSubmit = Permissions.canSubmitRequest(state.currentRole, viewModel.actorEmail)
+    val canImportFiles = Permissions.canImportFiles(state.currentRole, viewModel.actorEmail)
+    val requiresVisualPhoto = Permissions.requiresVisualApprovalLivePhoto(state.currentRole, viewModel.actorEmail)
+    val scopedCompanyName = Permissions.resolveScopedCompanyName(state.companies, state.scopedCompanyId)
+
     var showCreateRequestDialog by remember { mutableStateOf(false) }
+    var reopenRequestDialogAfterPhoto by remember { mutableStateOf(false) }
     var activeCaptureMode by remember { mutableStateOf<FieldCaptureMode?>(null) }
     var pendingCaptureMode by remember { mutableStateOf<FieldCaptureMode?>(null) }
+    var pendingVisualApprovalRequest by remember { mutableStateOf<InspectionRequestRecord?>(null) }
     var draftAttachment by remember { mutableStateOf<AttachmentRecord?>(null) }
 
     // Pre-fill states (populated either manually or from Barcode / QR scan)
     var draftRoad by remember(state.assets) { mutableStateOf(state.assets.firstOrNull()?.code ?: "SR1") }
-    var draftCompany by remember(state.companies) { mutableStateOf(state.companies.firstOrNull()?.canonicalName ?: "") }
+    var draftCompany by remember(state.companies, scopedCompanyName) {
+        mutableStateOf(
+            if (isContractor && !scopedCompanyName.isNullOrBlank()) scopedCompanyName
+            else state.companies.firstOrNull()?.canonicalName ?: ""
+        )
+    }
     var draftWorkItem by remember(state.workItems) { mutableStateOf(state.workItems.firstOrNull()?.key ?: "form") }
     var draftFromCh by remember { mutableStateOf("0+000") }
     var draftToCh by remember { mutableStateOf("0+400") }
@@ -95,6 +109,8 @@ fun RequestsAndCameraTab(
         if (granted) {
             activeCaptureMode = pendingCaptureMode
         } else {
+            pendingVisualApprovalRequest = null
+            reopenRequestDialogAfterPhoto = false
             viewModel.showToast("يرجى منح صلاحية الكاميرا لمسح الباركود أو التقاط الصور المختومة")
         }
         pendingCaptureMode = null
@@ -132,8 +148,6 @@ fun RequestsAndCameraTab(
             }
         }
     }
-
-    val canSubmit = Permissions.canSubmitRequest(state.currentRole, viewModel.actorEmail)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -187,7 +201,11 @@ fun RequestsAndCameraTab(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(
-                                onClick = { launchCameraWithPermission(FieldCaptureMode.PHOTO) },
+                                onClick = {
+                                    reopenRequestDialogAfterPhoto = false
+                                    pendingVisualApprovalRequest = null
+                                    launchCameraWithPermission(FieldCaptureMode.PHOTO)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -197,21 +215,23 @@ fun RequestsAndCameraTab(
                                 Spacer(Modifier.width(4.dp))
                                 Text("كاميرا مختومة", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    if (state.activeProject == null) onCreateProject()
-                                    else photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("pick_gallery_photo_button")
-                            ) {
-                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("من المعرض", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (canImportFiles) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (state.activeProject == null) onCreateProject()
+                                        else photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("pick_gallery_photo_button")
+                                ) {
+                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("من المعرض", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
 
@@ -263,7 +283,15 @@ fun RequestsAndCameraTab(
                         digitPref = digitPref,
                         role = state.currentRole,
                         actorEmail = viewModel.actorEmail,
-                        onReviewVisual = { approved -> viewModel.reviewRequestVisual(req, approved) },
+                        onReviewVisual = { approved ->
+                            if (approved && requiresVisualPhoto) {
+                                pendingVisualApprovalRequest = req
+                                viewModel.showToast("التقط صورة حية للطريق من الكاميرا قبل إتمام الاعتماد البصري")
+                                launchCameraWithPermission(FieldCaptureMode.PHOTO)
+                            } else {
+                                viewModel.reviewRequestVisual(req, approved)
+                            }
+                        },
                         onReviewElevation = { approved, pass -> viewModel.reviewRequestElevation(req, approved, pass) },
                         onRetryUpload = { att -> viewModel.retryAttachmentUpload(att) }
                     )
@@ -275,12 +303,21 @@ fun RequestsAndCameraTab(
     activeCaptureMode?.let { mode ->
         FieldCameraScannerDialog(
             mode = mode,
-            onDismiss = { activeCaptureMode = null },
+            onDismiss = {
+                activeCaptureMode = null
+                pendingVisualApprovalRequest = null
+                if (reopenRequestDialogAfterPhoto) {
+                    reopenRequestDialogAfterPhoto = false
+                    showCreateRequestDialog = true
+                }
+            },
             onBarcodeScanned = { raw ->
                 activeCaptureMode = null
                 val parsed = BarcodeScanParser.parse(raw, state.mapOverlays, state.assets)
                 parsed.assetCode?.takeIf { it.isNotBlank() }?.let { draftRoad = it }
-                parsed.companyName?.takeIf { it.isNotBlank() }?.let { draftCompany = it }
+                if (!isContractor) {
+                    parsed.companyName?.takeIf { it.isNotBlank() }?.let { draftCompany = it }
+                }
                 parsed.workItemKey?.takeIf { it.isNotBlank() }?.let { draftWorkItem = it }
                 parsed.fromStation?.takeIf { it.isNotBlank() }?.let { draftFromCh = it }
                 parsed.toStation?.takeIf { it.isNotBlank() }?.let { draftToCh = it }
@@ -290,14 +327,24 @@ fun RequestsAndCameraTab(
             },
             onPhotoCaptured = { capturedFile ->
                 activeCaptureMode = null
-                viewModel.processAndAttachSitePhoto(
-                    context = context,
-                    sourceFile = capturedFile,
-                    parentType = "request",
-                    parentId = "draft",
-                    assetCode = draftRoad
-                ) { saved ->
-                    draftAttachment = saved
+                val targetApprovalReq = pendingVisualApprovalRequest
+                if (targetApprovalReq != null) {
+                    pendingVisualApprovalRequest = null
+                    viewModel.approveVisualWithLiveRoadPhoto(context, targetApprovalReq, capturedFile)
+                } else {
+                    viewModel.processAndAttachSitePhoto(
+                        context = context,
+                        sourceFile = capturedFile,
+                        parentType = "request",
+                        parentId = "draft",
+                        assetCode = draftRoad
+                    ) { saved ->
+                        draftAttachment = saved
+                        if (reopenRequestDialogAfterPhoto) {
+                            reopenRequestDialogAfterPhoto = false
+                            showCreateRequestDialog = true
+                        }
+                    }
                 }
             },
             onError = { errMsg ->
@@ -317,7 +364,15 @@ fun RequestsAndCameraTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(value = draftRoad, onValueChange = { draftRoad = it }, label = { Text("الطريق / الأصل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = draftCompany, onValueChange = { draftCompany = it }, label = { Text("الشركة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = if (isContractor && !scopedCompanyName.isNullOrBlank()) scopedCompanyName else draftCompany,
+                        onValueChange = { if (!isContractor) draftCompany = it },
+                        readOnly = isContractor,
+                        enabled = !isContractor,
+                        label = { Text(if (isContractor) "الشركة (مقيدة بحسابك)" else "الشركة") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     OutlinedTextField(value = draftWorkItem, onValueChange = { draftWorkItem = it }, label = { Text("البند") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = draftFromCh, onValueChange = { draftFromCh = it }, label = { Text("من") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -328,6 +383,19 @@ fun RequestsAndCameraTab(
                         selectedPlacemarkId = draftPlacemarkId,
                         onSelect = { draftPlacemarkId = it }
                     )
+                    OutlinedButton(
+                        onClick = {
+                            showCreateRequestDialog = false
+                            reopenRequestDialogAfterPhoto = true
+                            pendingVisualApprovalRequest = null
+                            launchCameraWithPermission(FieldCaptureMode.PHOTO)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("optional_request_camera_button")
+                    ) {
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("إرفاق صورة للطلب بالكاميرا (اختياري)")
+                    }
                     draftAttachment?.let { att ->
                         AttachmentPreviewStrip(attachment = att)
                     }

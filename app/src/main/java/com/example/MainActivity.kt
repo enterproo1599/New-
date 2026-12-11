@@ -365,16 +365,6 @@ private fun RootNavigationGate(
                 forceShowAuth = false
                 membershipNonce++
             },
-            onDirectSuperAdminAuth = {
-                localActor = LocalActor(
-                    uid = "owner_super_admin",
-                    displayName = settings.engineerCredit.ifBlank { "المهندس عمرو حسين (Super Admin)" },
-                    email = Permissions.OWNER_EMAIL,
-                    role = ProjectRole.OWNER,
-                    scopedCompanyId = null
-                )
-                gateState = MembershipGateState.Authorized(ProjectRole.OWNER, null)
-            },
             onDirectCodeAuth = { code ->
                 scope.launch {
                     val clean = code.trim().uppercase()

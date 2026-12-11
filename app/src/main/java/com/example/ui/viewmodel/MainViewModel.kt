@@ -323,7 +323,7 @@ class MainViewModel(
             if (Permissions.isSuperAdmin(actorEmail)) {
                 viewModelScope.launch {
                     runCatching {
-                        sync.cloudRepo.observePendingAccessRequests().collect { list ->
+                        sync.cloudRepo.observePendingAccessRequests(actorEmail).collect { list ->
                             _pendingAccessRequests.value = list
                         }
                     }
@@ -406,6 +406,9 @@ class MainViewModel(
     }
 
     fun inspectSharedContent(context: Context, uri: Uri?, sharedText: String?) {
+        if (!requirePermission(Permissions.canImportFiles(_effectiveRole.value, actorEmail), "إضافة واستيراد الملفات متاح لمالك التطبيق فقط")) {
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val active = uiState.value.activeProject
             val pid = active?.id ?: "temp_preview"
@@ -441,7 +444,7 @@ class MainViewModel(
 
     fun commitImportPreview(context: Context, newProjectNameIfNone: String?) {
         val preview = _pendingImport.value ?: return
-        if (!requirePermission(Permissions.canEditSections(_effectiveRole.value, actorEmail))) {
+        if (!requirePermission(Permissions.canImportFiles(_effectiveRole.value, actorEmail), "إضافة واستيراد الملفات متاح لمالك التطبيق فقط")) {
             _pendingImport.value = null
             return
         }
@@ -861,6 +864,10 @@ class MainViewModel(
 
     fun reviewRequestVisual(req: InspectionRequestRecord, approved: Boolean) {
         if (!requirePermission(Permissions.canReviewVisual(_effectiveRole.value, actorEmail))) return
+        if (approved && Permissions.requiresVisualApprovalLivePhoto(_effectiveRole.value, actorEmail)) {
+            _toast.value = "التقط صورة حية للطريق أولاً عبر الكاميرا لإتمام الاعتماد البصري"
+            return
+        }
         val proj = uiState.value.activeProject ?: return
         viewModelScope.launch {
             val resolvedCompId = req.companyId?.takeIf { it.isNotBlank() } ?: Permissions.companyIdForName(req.companyName)
@@ -876,6 +883,55 @@ class MainViewModel(
                 else "تم اعتماد المرحلة البصرية — بانتظار مراجعة المساح"
             } else {
                 "تم تسجيل ملاحظة/رفض في المعاينة البصرية"
+            }
+        }
+    }
+
+    fun approveVisualWithLiveRoadPhoto(
+        context: Context,
+        req: InspectionRequestRecord,
+        capturedPhotoFile: File
+    ) {
+        if (!requirePermission(Permissions.canReviewVisual(_effectiveRole.value, actorEmail))) return
+        val proj = uiState.value.activeProject ?: return
+        viewModelScope.launch {
+            val resolvedCompId = req.companyId?.takeIf { it.isNotBlank() } ?: Permissions.companyIdForName(req.companyName)
+            val localAtt = SitePhotoProcessor.processAndSaveSitePhoto(
+                context = context,
+                sourceFile = capturedPhotoFile,
+                projectId = proj.id,
+                projectName = proj.name,
+                memberUids = (proj.memberUids + actorUid).distinct(),
+                companyId = resolvedCompId,
+                parentType = "request",
+                parentId = req.id,
+                assetCode = req.assetCode,
+                fix = uiState.value.gnssFix
+            )
+            if (localAtt == null) {
+                _toast.value = "تعذر حفظ صورة الطريق الحية — أعد التقاط الصورة"
+                return@launch
+            }
+            sync.saveAttachment(localAtt)
+            val uploadedAtt = SitePhotoProcessor.uploadAttachmentToStorage(localAtt, actorUid)
+            if (uploadedAtt.uploaded) {
+                sync.saveAttachment(uploadedAtt)
+            }
+            val photoStamp = "اعتماد بصري بصورة حية • SHA256:${localAtt.sha256.take(8)}"
+            val updated = DualStageHandoverEngine.applyVisualReview(
+                request = req.copy(
+                    companyId = resolvedCompId,
+                    photoSummary = listOfNotNull(req.photoSummary, photoStamp).distinct().joinToString(" | ")
+                ),
+                approved = true,
+                reviewerUid = actorUid
+            )
+            sync.saveRequests(listOf(updated))
+            promoteAcceptedRequestToSection(proj, updated, resolvedCompId)
+            _toast.value = if (updated.status == RequestStatus.ACCEPTED.key) {
+                "تم توثيق صورة الطريق واعتماد الطلب نهائياً"
+            } else {
+                "تم توثيق صورة الطريق والاعتماد البصري بنجاح"
             }
         }
     }
@@ -1090,7 +1146,8 @@ class MainViewModel(
             return
         }
         val cleanScope = scopedCompanyId?.takeIf { it.isNotBlank() }
-        if (role == ProjectRole.CONTRACTOR && cleanScope.isNullOrBlank()) {
+        val requiresScope = role == ProjectRole.CONTRACTOR || role == ProjectRole.CONTRACTOR_ENGINEER
+        if (requiresScope && cleanScope.isNullOrBlank()) {
             _toast.value = "حدد الشركة المقاولة لربط كود المقاول بعزلها"
             return
         }
@@ -1307,6 +1364,37 @@ class MainViewModel(
             if (idx >= 0 && c.moveToFirst()) return c.getString(idx)
         }
         return uri.lastPathSegment ?: "imported_file"
+    }
+
+    fun refreshPendingAccessRequests() {
+        if (!Permissions.isSuperAdmin(actorEmail)) return
+        viewModelScope.launch {
+            val res = sync.cloudRepo.fetchPendingAccessRequests(actorEmail)
+            res.onSuccess { list ->
+                _pendingAccessRequests.value = list
+                _toast.value = if (list.isEmpty()) "لا توجد طلبات انضمام معلقة حالياً" else "تم تحديث الطلبات (${list.size})"
+            }.onFailure { err ->
+                _toast.value = err.localizedMessage ?: "تعذر تحديث طلبات الوصول من السحابة"
+            }
+        }
+    }
+
+    fun syncNow() {
+        val uid = cloudUid?.takeIf { it.isNotBlank() } ?: run {
+            _toast.value = "سجّل الدخول بحساب Google لتفعيل المزامنة السحابية"
+            return
+        }
+        sync.syncFromCloudToLocal(uid, _effectiveRole.value, _scopedCompanyId.value)
+        uiState.value.activeProject?.id?.let { projId ->
+            sync.ensureProjectCloudMirror(projId, uid, _effectiveRole.value, _scopedCompanyId.value)
+        }
+        sync.retryBlockedOps()
+        sync.triggerBackgroundDrain()
+        if (Permissions.isSuperAdmin(actorEmail)) {
+            refreshPendingAccessRequests()
+        } else {
+            _toast.value = "تمت مزامنة المشروع مع السحابة"
+        }
     }
 
     fun retryBlockedSyncOps() {

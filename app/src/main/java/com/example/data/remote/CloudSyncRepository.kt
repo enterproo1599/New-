@@ -420,8 +420,8 @@ class CloudSyncRepository(
         )
     }
 
-    fun observePendingAccessRequests(): Flow<List<AccessRequestRecord>> {
-        val email = currentUserEmail()
+    fun observePendingAccessRequests(actorEmailHint: String? = null): Flow<List<AccessRequestRecord>> {
+        val email = currentUserEmail() ?: actorEmailHint
         if (!Permissions.isSuperAdmin(email)) return flowOf(emptyList())
         val firestore = db ?: return flowOf(emptyList())
         val path = "access_requests"
@@ -440,6 +440,25 @@ class CloudSyncRepository(
                         throw error
                     }
             )
+        }
+    }
+
+    suspend fun fetchPendingAccessRequests(actorEmailHint: String? = null): Result<List<AccessRequestRecord>> {
+        val email = currentUserEmail() ?: actorEmailHint
+        if (!Permissions.isSuperAdmin(email)) return Result.success(emptyList())
+        val path = "access_requests"
+        return try {
+            val firestore = requireDb()
+            val snap = firestore.collection(path)
+                .whereEqualTo("status", "pending")
+                .get()
+                .await()
+            Result.success(snap.toObjects(AccessRequestRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
         }
     }
 
@@ -986,8 +1005,9 @@ class CloudSyncRepository(
                 "ownerId" to uid,
                 "projectId" to safeFirestoreId(invite.projectId, "proj"),
                 "projectName" to invite.projectName.ifBlank { "مشروع" }.take(160),
-                "role" to (invite.role.takeIf { it in listOf("owner_engineer", "consultant", "site_eng", "surveyor", "contractor", "viewer") }
-                    ?: ProjectRole.SITE_ENG.key),
+                "role" to (invite.role.takeIf {
+                    it in listOf("owner_engineer", "consultant", "site_eng", "surveyor", "contractor", "contractor_engineer", "viewer")
+                } ?: ProjectRole.SITE_ENG.key),
                 "scopedCompanyId" to invite.scopedCompanyId?.take(128),
                 "label" to invite.label.take(120),
                 "active" to invite.active,

@@ -299,6 +299,7 @@ fun DualStageInspectionRequestCard(
             }
 
             if (statusEnum != RequestStatus.ACCEPTED) {
+                val requiresPhotoFirst = Permissions.requiresVisualApprovalLivePhoto(role, actorEmail)
                 if (canReviewVisual) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
@@ -311,7 +312,11 @@ fun DualStageInspectionRequestCard(
                         ) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("اعتماد بصري", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (requiresPhotoFirst) "صورة + اعتماد بصري" else "اعتماد بصري",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         OutlinedButton(
                             onClick = { onReviewVisual(false) },
@@ -352,6 +357,28 @@ fun DualStageInspectionRequestCard(
                             Spacer(Modifier.width(4.dp))
                             Text("رفض مناسيب", color = brand.rejectedCrimson, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                    }
+                }
+                if (!canReviewVisual && !canReviewElevation) {
+                    Surface(
+                        color = brand.gold.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, brand.gold.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pending_waiting_badge_${req.id}")
+                    ) {
+                        Text(
+                            text = if (statusEnum == RequestStatus.PENDING) {
+                                "في انتظار المراجعة والاعتماد من الاستشاري والمساح"
+                            } else {
+                                "تم تسجيل ملاحظة من الاستشاري/المساح — يرجى المراجعة"
+                            },
+                            color = scheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }

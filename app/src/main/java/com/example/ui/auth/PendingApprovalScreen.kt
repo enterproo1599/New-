@@ -215,6 +215,7 @@ fun PendingApprovalScreen(
                                 ProjectRole.SITE_ENG,
                                 ProjectRole.SURVEYOR,
                                 ProjectRole.CONTRACTOR,
+                                ProjectRole.CONTRACTOR_ENGINEER,
                                 ProjectRole.VIEWER
                             ).forEach { role ->
                                 val selected = selectedRole == role
@@ -231,12 +232,13 @@ fun PendingApprovalScreen(
                             }
                         }
 
+                        val requiresCompany = selectedRole == ProjectRole.CONTRACTOR || selectedRole == ProjectRole.CONTRACTOR_ENGINEER
                         OutlinedTextField(
                             value = companyName,
                             onValueChange = { companyName = it },
                             label = {
                                 Text(
-                                    if (selectedRole == ProjectRole.CONTRACTOR) "اسم الشركة المقاولة (مطلوب للمقاول)"
+                                    if (requiresCompany) "اسم الشركة المقاولة (مطلوب للمقاول/مهندس المقاول)"
                                     else "اسم الشركة / الجهة (اختياري)"
                                 )
                             },
@@ -248,7 +250,7 @@ fun PendingApprovalScreen(
 
                         Button(
                             onClick = { onSubmitOrUpdateRequest(selectedRole.key, companyName.trim()) },
-                            enabled = !isChecking && (selectedRole != ProjectRole.CONTRACTOR || companyName.isNotBlank()),
+                            enabled = !isChecking && (!requiresCompany || companyName.isNotBlank()),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)

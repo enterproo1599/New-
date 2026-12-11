@@ -27,9 +27,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,15 +57,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.example.data.local.AppUserSettings
 import com.example.data.remote.FirebaseAvailability
+import com.example.domain.model.BrandConstants
 import com.example.domain.security.InviteCodeAttemptLimiter
+import com.example.ui.theme.ArefRuqaaFontFamily
 import com.example.ui.theme.SiteProgressThemeTokens
 import com.example.ui.theme.VectorLetterALogo
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -89,7 +89,6 @@ fun AuthScreen(
     onToggleQuickTheme: () -> Unit = {},
     onToggleHighContrast: () -> Unit = {},
     onGoogleAuthSuccess: (pendingCode: String?) -> Unit,
-    onDirectSuperAdminAuth: () -> Unit = {},
     onDirectCodeAuth: (code: String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -162,132 +161,146 @@ fun AuthScreen(
 
             Column(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .widthIn(max = 540.dp)
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                VectorLetterALogo(size = 86.dp, animated = false)
+                Spacer(Modifier.height(42.dp))
 
-                Text(
-                    text = settings.appTitle,
-                    style = MaterialTheme.typography.displayLarge,
-                    color = brand.onHeroContainer,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = settings.clientName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = brand.warmAmber,
-                    textAlign = TextAlign.Center
-                )
-
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                    border = BorderStroke(if (brand.isHighContrast) 2.dp else 1.dp, brand.gold.copy(alpha = 0.55f)),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    VectorLetterALogo(size = 98.dp, animated = true)
+
+                    Text(
+                        text = settings.appTitle,
+                        fontFamily = ArefRuqaaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 36.sp,
+                        color = brand.onHeroContainer,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Surface(
+                        color = brand.heroChipBg,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(if (brand.isHighContrast) 1.5.dp else 1.dp, brand.gold.copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (!isCloudConfigured) {
-                            Surface(
-                                color = scheme.secondaryContainer,
-                                shape = RoundedCornerShape(12.dp),
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = settings.clientName,
+                                fontFamily = ArefRuqaaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 23.sp,
+                                lineHeight = 32.sp,
+                                color = brand.warmAmber,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("auth_client_calligraphic_title")
+                            )
+                            Text(
+                                text = settings.officeName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+                        border = BorderStroke(if (brand.isHighContrast) 2.dp else 1.dp, brand.gold.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (!isCloudConfigured) {
+                                Surface(
+                                    color = scheme.secondaryContainer,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("auth_offline_mode_banner")
+                                ) {
+                                    Text(
+                                        text = "الوضع المحلي مفعّل (إعدادات السحابة غير مدمجة في هذا الإصدار). فعّل Google Services للمزامنة الحية أو استخدم الكود.",
+                                        color = scheme.onSecondaryContainer,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    isLoading = true
+                                    errorMsg = null
+                                    onGoogleSignInClicked(
+                                        context = context,
+                                        credentialManager = credentialManager,
+                                        scope = scope,
+                                        onSuccess = {
+                                            isLoading = false
+                                            val codeToBind = inviteCode.trim().takeIf { showCodeEntry && it.isNotBlank() }
+                                            onGoogleAuthSuccess(codeToBind)
+                                        },
+                                        onError = {
+                                            isLoading = false
+                                            errorMsg = it
+                                        },
+                                        onCancelled = { isLoading = false }
+                                    )
+                                },
+                                enabled = !isLoading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = scheme.primary,
+                                    contentColor = scheme.onPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("auth_offline_mode_banner")
+                                    .height(52.dp)
+                                    .testTag("google_signin_button")
                             ) {
-                                Text(
-                                    text = "الوضع المحلي مفعّل (إعدادات السحابة غير مدمجة في هذا الإصدار). يمكنك الدخول مباشرة كمدير النظام أو بالكود.",
-                                    color = scheme.onSecondaryContainer,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(10.dp)
-                                )
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = scheme.onPrimary,
+                                        strokeWidth = 2.5.dp
+                                    )
+                                } else {
+                                    Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = "Google Sign In")
+                                    Spacer(Modifier.size(8.dp))
+                                    Text("تسجيل الدخول بحساب Google", fontWeight = FontWeight.Bold)
+                                }
                             }
-                        }
 
-                        Button(
-                            onClick = {
-                                isLoading = true
-                                errorMsg = null
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    scope = scope,
-                                    onSuccess = {
-                                        isLoading = false
-                                        val codeToBind = inviteCode.trim().takeIf { showCodeEntry && it.isNotBlank() }
-                                        onGoogleAuthSuccess(codeToBind)
-                                    },
-                                    onError = {
-                                        isLoading = false
-                                        errorMsg = it
-                                    },
-                                    onCancelled = { isLoading = false }
-                                )
-                            },
-                            enabled = !isLoading,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = scheme.primary,
-                                contentColor = scheme.onPrimary
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("google_signin_button")
-                        ) {
-                            if (isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    color = scheme.onPrimary,
-                                    strokeWidth = 2.5.dp
-                                )
-                            } else {
-                                Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = "Google Sign In")
+                            OutlinedButton(
+                                onClick = { showCodeEntry = !showCodeEntry },
+                                border = BorderStroke(1.2.dp, scheme.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onSurface),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("other_auth_methods_button")
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = "الدخول بالكود")
                                 Spacer(Modifier.size(8.dp))
-                                Text("تسجيل الدخول بحساب Google", fontWeight = FontWeight.Bold)
+                                Text("الدخول بالكود", fontWeight = FontWeight.SemiBold)
                             }
-                        }
-
-                        Button(
-                            onClick = onDirectSuperAdminAuth,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (brand.isHighContrast) scheme.primary else brand.gold,
-                                contentColor = if (brand.isHighContrast) scheme.onPrimary else Color(0xFF0F172A)
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("direct_admin_signin_button")
-                        ) {
-                            Icon(Icons.Rounded.Shield, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("دخول فوري كمدير النظام (amerhussine9@gmail.com)", fontWeight = FontWeight.Bold)
-                        }
-
-                        OutlinedButton(
-                            onClick = { showCodeEntry = !showCodeEntry },
-                            border = BorderStroke(1.2.dp, scheme.outline),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onSurface),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("other_auth_methods_button")
-                        ) {
-                            Icon(Icons.Rounded.Tune, contentDescription = "الدخول بالكود")
-                            Spacer(Modifier.size(8.dp))
-                            Text("الدخول بالكود", fontWeight = FontWeight.SemiBold)
-                        }
 
                         AnimatedVisibility(visible = showCodeEntry) {
                             Column(
@@ -382,20 +395,60 @@ fun AuthScreen(
                             }
                         }
 
-                        if (!errorMsg.isNullOrBlank()) {
-                            Surface(
-                                color = scheme.error.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = errorMsg!!,
-                                    color = scheme.error,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(10.dp)
-                                )
+                            if (!errorMsg.isNullOrBlank()) {
+                                Surface(
+                                    color = scheme.error.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = errorMsg!!,
+                                        color = scheme.error,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+
+                // Bottom Footer Credits (Creation / Eng. Amr Hussein Eissa / Phone)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = brand.heroChipBg,
+                    border = BorderStroke(if (brand.isHighContrast) 1.5.dp else 1.dp, brand.gold.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .widthIn(max = 540.dp)
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .testTag("auth_footer_credits")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = BrandConstants.CREATED_BY_LABEL,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = brand.warmAmber,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = settings.engineerCredit,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = settings.contactPhone,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
@@ -419,7 +472,7 @@ fun onGoogleSignInClicked(
 ) {
     val firebaseAuth = FirebaseAvailability.safeAuth()
     if (firebaseAuth == null) {
-        onError("خدمات السحابة غير مفعّلة في هذا البناء (google-services.json غير مدمج). استخدم الدخول الفوري كمدير النظام أو الدخول بالكود.")
+        onError("خدمات السحابة غير مفعّلة في هذا البناء (google-services.json غير مدمج). استخدم الدخول بالكود.")
         return
     }
     val clientId = resolveGoogleWebClientId(context)
@@ -448,7 +501,7 @@ fun onGoogleSignInClicked(
             onCancelled()
         } catch (e: NoCredentialException) {
             Log.w(AUTH_TAG, "No Google credentials found on device: ${e.message}", e)
-            onError("لم يُعثر على حساب Google مضاف على هذا الجهاز/المحاكي. يمكنك الضغط على 'دخول فوري كمدير النظام' للمعاينة المباشرة فوراً.")
+            onError("لم يُعثر على حساب Google مضاف على هذا الجهاز. أضف حساب Google في إعدادات الهاتف أو استخدم الدخول بالكود.")
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
             onError(e.localizedMessage ?: "فشل تسجيل الدخول بحساب Google")

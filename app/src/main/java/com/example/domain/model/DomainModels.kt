@@ -14,6 +14,7 @@ enum class ProjectRole(val key: String, val arabicLabel: String) {
     SITE_ENG("site_eng", "مهندس موقع"),
     SURVEYOR("surveyor", "مهندس مساحة"),
     CONTRACTOR("contractor", "مقاول"),
+    CONTRACTOR_ENGINEER("contractor_engineer", "مهندس مقاول"),
     VIEWER("viewer", "قارئ");
 
     companion object {

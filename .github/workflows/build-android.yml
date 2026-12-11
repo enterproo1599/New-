@@ -70,6 +70,7 @@ jobs:
       - name: Restore Firebase Config (if secret set)
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          MAPTILER_API_KEY: ${{ secrets.MAPTILER_API_KEY }}
         shell: bash
         run: |
           if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ] && [ ! -f app/google-services.json ]; then
@@ -77,6 +78,10 @@ jobs:
             echo "Restored app/google-services.json from GitHub Secret."
           else
             echo "No GOOGLE_SERVICES_JSON_BASE64 secret configured (app still runs safely in local mode)."
+          fi
+          if [ -n "${MAPTILER_API_KEY:-}" ]; then
+            echo "MAPTILER_API_KEY=${MAPTILER_API_KEY}" >> .env
+            echo "Injected MAPTILER_API_KEY into .env from GitHub Secret."
           fi
 
       - name: Prepare Gradle Wrapper

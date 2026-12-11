@@ -31,10 +31,10 @@ service cloud.firestore {
         request.auth.token.email_verified == true;
     }
     function isValidRole(role) {
-      return role in ['owner', 'owner_engineer', 'consultant', 'site_eng', 'surveyor', 'contractor', 'viewer'];
+      return role in ['owner', 'owner_engineer', 'consultant', 'site_eng', 'surveyor', 'contractor', 'contractor_engineer', 'viewer'];
     }
     function isInviteableRole(role) {
-      return role in ['owner_engineer', 'consultant', 'site_eng', 'surveyor', 'contractor', 'viewer'];
+      return role in ['owner_engineer', 'consultant', 'site_eng', 'surveyor', 'contractor', 'contractor_engineer', 'viewer'];
     }
     function isProjectMemberExisting(projectId) {
       return isSignedIn() &&
@@ -52,7 +52,7 @@ service cloud.firestore {
         : '';
     }
     function isContractor(projectId) {
-      return isProjectMemberExisting(projectId) && projectRole(projectId) == 'contractor';
+      return isProjectMemberExisting(projectId) && projectRole(projectId) in ['contractor', 'contractor_engineer'];
     }
     function canWriteProjectField(projectId) {
       return isSuperAdmin() || (
@@ -69,7 +69,7 @@ service cloud.firestore {
     function canCreateInspectionRequest(projectId) {
       return isSuperAdmin() || (
         isProjectMemberExisting(projectId) &&
-        projectRole(projectId) in ['owner', 'owner_engineer', 'consultant', 'site_eng', 'surveyor', 'contractor']
+        projectRole(projectId) in ['owner', 'owner_engineer', 'consultant', 'site_eng', 'surveyor', 'contractor', 'contractor_engineer']
       );
     }
     function isProjectOwner(projectId) {

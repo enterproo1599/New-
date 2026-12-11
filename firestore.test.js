@@ -440,5 +440,74 @@ test("Contractor company isolation, survey_points block, Super Admin bypass, and
       updatedAt: new Date(Date.now() - 500),
     })
   );
+
+  // Contractor Engineer gets strict company isolation and blocks identical to Contractor
+  const contractorEngUid = "contractor_eng_1";
+  const contractorEngDb = testEnv.authenticatedContext(contractorEngUid).firestore();
+  const ceBatch = aliceDb.batch();
+  ceBatch.update(aliceDb.collection("projects").doc("proj_iso"), {
+    memberUids: [ALICE_UID, contractorUid, contractorEngUid],
+    updatedAt: new Date(Date.now() - 400),
+  });
+  ceBatch.set(
+    aliceDb.collection("projects").doc("proj_iso").collection("members").doc(contractorEngUid),
+    {
+      projectId: "proj_iso",
+      userId: contractorEngUid,
+      memberUids: [ALICE_UID, contractorEngUid],
+      role: "contractor_engineer",
+      scopedCompanyId: "co_A",
+      createdAt: now,
+      updatedAt: new Date(Date.now() - 400),
+    }
+  );
+  await assertSucceeds(ceBatch.commit());
+
+  await assertSucceeds(
+    contractorEngDb.collection("projects").doc("proj_iso").collection("sections").where("companyId", "==", "co_A").get()
+  );
+  await assertFails(
+    contractorEngDb.collection("projects").doc("proj_iso").collection("sections").doc("sec_b").get()
+  );
+  await assertFails(
+    contractorEngDb.collection("projects").doc("proj_iso").collection("survey_points").doc("pt_1").get()
+  );
+  await assertFails(
+    contractorEngDb.collection("projects").doc("proj_iso").collection("consultant_chat").doc("msg_1").get()
+  );
+  await assertSucceeds(
+    contractorEngDb.collection("projects").doc("proj_iso").collection("requests").doc("req_ce_a").set({
+      projectId: "proj_iso",
+      memberUids: [ALICE_UID, contractorUid, contractorEngUid],
+      companyId: "co_A",
+      assetId: "asset_1",
+      assetCode: "MR1",
+      companyName: "شركة أ",
+      workItemKey: "form",
+      fromM: 100,
+      toM: 200,
+      status: "pending",
+      requestedBy: contractorEngUid,
+      createdAt: new Date(Date.now() - 200),
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    contractorEngDb.collection("projects").doc("proj_iso").collection("requests").doc("req_ce_b").set({
+      projectId: "proj_iso",
+      memberUids: [ALICE_UID, contractorUid, contractorEngUid],
+      companyId: "co_B",
+      assetId: "asset_2",
+      assetCode: "MR2",
+      companyName: "شركة ب",
+      workItemKey: "form",
+      fromM: 100,
+      toM: 200,
+      status: "pending",
+      requestedBy: contractorEngUid,
+      createdAt: new Date(Date.now() - 200),
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
 });
 

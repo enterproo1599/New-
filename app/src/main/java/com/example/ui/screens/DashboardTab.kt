@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.ChainageEngine
 import com.example.domain.model.RequestStatus
+import com.example.domain.security.Permissions
 import com.example.ui.theme.SiteProgressThemeTokens
 import com.example.ui.viewmodel.MainUiState
 import java.util.Locale
@@ -62,6 +63,7 @@ import java.util.Locale
 @Composable
 fun DashboardTab(
     state: MainUiState,
+    actorEmail: String = "",
     onCreateProject: () -> Unit,
     onImportFile: () -> Unit,
     onOpenAi: () -> Unit,
@@ -72,6 +74,9 @@ fun DashboardTab(
     val scheme = MaterialTheme.colorScheme
     val brand = SiteProgressThemeTokens.colors
     val fontScale = LocalDensity.current.fontScale
+    val canCreateProj = Permissions.canManageProjects(state.currentRole, actorEmail)
+    val canImport = Permissions.canImportFiles(state.currentRole, actorEmail)
+    val canEditSections = Permissions.canEditSections(state.currentRole, actorEmail)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val isCompactOrLargeFont = maxWidth < 430.dp || fontScale >= 1.2f
@@ -115,49 +120,57 @@ fun DashboardTab(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "التطبيق يبدأ فارغاً بالكامل بدون أي قوالب جاهزة. أنشئ مشروعك الأول يدوياً أو استورد ملف KMZ / KML / DXF / CSV / رسالة واتساب وسيقوم النظام بالتعرف التلقائي على الطرق والشركات والقطاعات ومزامنتها فوراً.",
+                                    text = when {
+                                        canImport -> "التطبيق يبدأ فارغاً بالكامل بدون أي قوالب جاهزة. أنشئ مشروعك الأول يدوياً أو استورد ملف KMZ / KML / DXF / CSV / رسالة واتساب وسيقوم النظام بالتعرف التلقائي على الطرق والشركات والقطاعات ومزامنتها فوراً."
+                                        canCreateProj -> "مساحة العمل جاهزة. أنشئ مشروعك الأول وابدأ تسجيل الطرق والقطاعات ومزامنتها فوراً مع الفريق."
+                                        else -> "حسابك جاهز ومتصل بالمزامنة السحابية. بانتظار قيام مالك المشروع أو الاستشاري بتعيينك على المشروع أو استيراد بيانات شركتك."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = brand.heroSecondaryText,
                                     textAlign = TextAlign.Center
                                 )
-                                Button(
-                                    onClick = onCreateProject,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = scheme.primary,
-                                        contentColor = scheme.onPrimary
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("empty_create_project_button")
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "إنشاء مشروع جديد",
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                if (canCreateProj) {
+                                    Button(
+                                        onClick = onCreateProject,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = scheme.primary,
+                                            contentColor = scheme.onPrimary
+                                        ),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("empty_create_project_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "إنشاء مشروع جديد",
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
-                                OutlinedButton(
-                                    onClick = onImportFile,
-                                    border = BorderStroke(1.dp, brand.gold),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onSurface),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("empty_import_file_button")
-                                ) {
-                                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "استيراد ملف (KMZ / DXF / WhatsApp TXT)",
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                if (canImport) {
+                                    OutlinedButton(
+                                        onClick = onImportFile,
+                                        border = BorderStroke(1.dp, brand.gold),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onSurface),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("empty_import_file_button")
+                                    ) {
+                                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "استيراد ملف (KMZ / DXF / WhatsApp TXT)",
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -301,7 +314,11 @@ fun DashboardTab(
                             ) {
                                 Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = brand.rejectedCrimson)
                                 Text(
-                                    text = "تنبيه هندسي: تم رصد ${ChainageEngine.formatDigits(state.overlaps.size.toString(), digitPref)} تداخل في المحطات. اضغط هنا لحلها بلمسة واحدة.",
+                                    text = if (canEditSections) {
+                                        "تنبيه هندسي: تم رصد ${ChainageEngine.formatDigits(state.overlaps.size.toString(), digitPref)} تداخل في المحطات. اضغط هنا لحلها بلمسة واحدة."
+                                    } else {
+                                        "تنبيه هندسي: تم رصد ${ChainageEngine.formatDigits(state.overlaps.size.toString(), digitPref)} تداخل في محطات شركتك — راجع الاستشاري."
+                                    },
                                     color = brand.rejectedCrimson,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)

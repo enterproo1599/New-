@@ -100,6 +100,12 @@ object Permissions {
     fun canReviewVisual(role: ProjectRole, email: String?): Boolean =
         isSuperAdmin(email) || role in setOf(ProjectRole.OWNER, ProjectRole.OWNER_ENGINEER, ProjectRole.CONSULTANT)
 
+    fun canImportFiles(role: ProjectRole, email: String?): Boolean =
+        isSuperAdmin(email) || role == ProjectRole.OWNER
+
+    fun requiresVisualApprovalLivePhoto(role: ProjectRole, email: String?): Boolean =
+        !isSuperAdmin(email) && role == ProjectRole.CONSULTANT
+
     fun canReviewElevation(role: ProjectRole, email: String?): Boolean =
         isSuperAdmin(email) || role in setOf(ProjectRole.OWNER, ProjectRole.SURVEYOR)
 
@@ -107,7 +113,7 @@ object Permissions {
         isSuperAdmin(email) || role != ProjectRole.VIEWER
 
     fun canViewSurveyPoints(role: ProjectRole, email: String?): Boolean =
-        isSuperAdmin(email) || role != ProjectRole.CONTRACTOR
+        !isContractorScoped(role, email)
 
     fun canAccessConsultantChat(role: ProjectRole, email: String?): Boolean =
         isSuperAdmin(email) || role in setOf(
@@ -131,7 +137,7 @@ object Permissions {
         )
 
     fun isContractorScoped(role: ProjectRole, email: String?): Boolean =
-        !isSuperAdmin(email) && role == ProjectRole.CONTRACTOR
+        !isSuperAdmin(email) && (role == ProjectRole.CONTRACTOR || role == ProjectRole.CONTRACTOR_ENGINEER)
 
     fun matchesScopedCompany(
         entityCompanyId: String?,

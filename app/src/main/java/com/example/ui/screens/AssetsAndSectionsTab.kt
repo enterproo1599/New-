@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.model.ChainageEngine
 import com.example.domain.model.DualStageHandoverEngine
 import com.example.domain.model.SectionStatus
+import com.example.domain.security.Permissions
 import com.example.ui.components.KmzPlacemarkSelectorRow
 import com.example.ui.theme.SiteProgressThemeTokens
 import com.example.ui.viewmodel.MainUiState
@@ -74,6 +75,10 @@ fun AssetsAndSectionsTab(
     var showAddSectionDialog by remember { mutableStateOf(false) }
     var showWhatsAppPasteDialog by remember { mutableStateOf(false) }
     var showAddPointDialog by remember { mutableStateOf(false) }
+    val isContractor = Permissions.isContractorScoped(state.currentRole, viewModel.actorEmail)
+    val canEditSections = Permissions.canEditSections(state.currentRole, viewModel.actorEmail)
+    val canDeleteSection = Permissions.canDeleteSection(state.currentRole, viewModel.actorEmail)
+    val canImportFiles = Permissions.canImportFiles(state.currentRole, viewModel.actorEmail)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -83,53 +88,58 @@ fun AssetsAndSectionsTab(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                    border = BorderStroke(1.dp, scheme.outline),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("إدخال ذكي للقطاعات والأصول", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = {
-                                    if (state.activeProject == null) onCreateProject() else showAddSectionDialog = true
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("add_section_button")
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("قطاع جديد", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!isContractor && canEditSections) {
+                item(key = "smart_entry_card") {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+                        border = BorderStroke(1.dp, scheme.outline),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("smart_section_entry_card")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("إدخال ذكي للقطاعات والأصول", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        if (state.activeProject == null) onCreateProject() else showAddSectionDialog = true
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("add_section_button")
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("قطاع جديد", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = { showWhatsAppPasteDialog = true },
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("paste_whatsapp_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("لصق واتساب", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                            OutlinedButton(
-                                onClick = { showWhatsAppPasteDialog = true },
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("paste_whatsapp_button")
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("لصق واتساب", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = onOpenFilePicker,
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("import_smart_file_button")
-                            ) {
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("استيراد KMZ / DXF / TXT", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    if (state.activeProject == null) onCreateProject() else showAddPointDialog = true
-                                },
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("add_survey_point_button")
-                            ) {
-                                Icon(Icons.Rounded.Place, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("نقطة مساحة", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                if (canImportFiles) {
+                                    OutlinedButton(
+                                        onClick = onOpenFilePicker,
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("import_smart_file_button")
+                                    ) {
+                                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("استيراد KMZ / DXF / TXT", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (state.activeProject == null) onCreateProject() else showAddPointDialog = true
+                                    },
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("add_survey_point_button")
+                                ) {
+                                    Icon(Icons.Rounded.Place, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("نقطة مساحة", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -161,17 +171,19 @@ fun AssetsAndSectionsTab(
                                 "أ: ${ChainageEngine.formatMetersToChainage(conflict.sectionA.fromM, digitPref)}→${ChainageEngine.formatMetersToChainage(conflict.sectionA.toM, digitPref)}   " +
                                     "ب: ${ChainageEngine.formatMetersToChainage(conflict.sectionB.fromM, digitPref)}→${ChainageEngine.formatMetersToChainage(conflict.sectionB.toM, digitPref)}"
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = { viewModel.resolveOverlap(conflict, OverlapResolutionMode.MERGE) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.Merge, contentDescription = null)
-                                    Text("دمج")
-                                }
-                                OutlinedButton(onClick = { viewModel.resolveOverlap(conflict, OverlapResolutionMode.KEEP_NEWER) }, modifier = Modifier.weight(1f)) {
-                                    Text("إبقاء ب")
-                                }
-                                OutlinedButton(onClick = { viewModel.resolveOverlap(conflict, OverlapResolutionMode.SPLIT) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.AutoMirrored.Rounded.CallSplit, contentDescription = null)
-                                    Text("تقسيم")
+                            if (canEditSections) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { viewModel.resolveOverlap(conflict, OverlapResolutionMode.MERGE) }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Rounded.Merge, contentDescription = null)
+                                        Text("دمج")
+                                    }
+                                    OutlinedButton(onClick = { viewModel.resolveOverlap(conflict, OverlapResolutionMode.KEEP_NEWER) }, modifier = Modifier.weight(1f)) {
+                                        Text("إبقاء ب")
+                                    }
+                                    OutlinedButton(onClick = { viewModel.resolveOverlap(conflict, OverlapResolutionMode.SPLIT) }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.AutoMirrored.Rounded.CallSplit, contentDescription = null)
+                                        Text("تقسيم")
+                                    }
                                 }
                             }
                         }
@@ -191,7 +203,11 @@ fun AssetsAndSectionsTab(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "لا توجد قطاعات مسجلة بعد في هذا المشروع. استخدم زر (قطاع جديد) أو (لصق واتساب) أو استورد ملف.",
+                            if (isContractor || !canEditSections) {
+                                "لا توجد قطاعات مسجلة لشركتك في هذا المشروع حالياً."
+                            } else {
+                                "لا توجد قطاعات مسجلة بعد في هذا المشروع. استخدم زر (قطاع جديد) أو (لصق واتساب)."
+                            },
                             modifier = Modifier.padding(16.dp)
                         )
                     }
@@ -242,8 +258,10 @@ fun AssetsAndSectionsTab(
                                     Text("ملاحظة: ${sec.note}", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                                 }
                             }
-                            IconButton(onClick = { viewModel.deleteSection(sec) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = brand.rejectedCrimson)
+                            if (canDeleteSection) {
+                                IconButton(onClick = { viewModel.deleteSection(sec) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "حذف", tint = brand.rejectedCrimson)
+                                }
                             }
                         }
                     }

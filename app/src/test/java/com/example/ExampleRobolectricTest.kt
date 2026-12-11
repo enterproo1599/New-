@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.remote.CloudSyncRepository
 import com.example.data.remote.FirebaseAvailability
@@ -54,26 +55,28 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `main activity launches past splash to auth and opens dashboard and settings safely`() {
+    fun `main activity launches past splash to auth with google primary and code option without direct admin button`() {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("google_signin_button")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertTrue(
             composeRule.onAllNodesWithTag("direct_admin_signin_button")
+                .fetchSemanticsNodes().isEmpty()
+        )
+        composeRule.onNodeWithTag("auth_client_calligraphic_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("google_signin_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("other_auth_methods_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("auth_footer_credits").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("other_auth_methods_button").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("auth_invite_code_input")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-
-        composeRule.onNodeWithTag("google_signin_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("direct_admin_signin_button").assertIsDisplayed().performClick()
-
-        composeRule.waitUntil(timeoutMillis = 8_000L) {
-            composeRule.onAllNodesWithTag("tab_settings")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-
-        composeRule.onNodeWithTag("tab_sections").performClick()
-        composeRule.onNodeWithTag("tab_requests").performClick()
-        composeRule.onNodeWithTag("tab_chat").performClick()
-        composeRule.onNodeWithTag("tab_ai").performClick()
-        composeRule.onNodeWithTag("tab_settings").performClick()
+        composeRule.onNodeWithTag("auth_invite_code_input").performScrollTo().assertIsDisplayed()
         composeRule.waitForIdle()
     }
 }

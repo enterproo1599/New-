@@ -14,8 +14,11 @@ import com.example.domain.security.AiContextBuilder
 import com.example.domain.security.InviteCodeAttemptLimiter
 import com.example.domain.security.Permission
 import com.example.domain.security.Permissions
+import com.example.services.MapTilerStyle
+import com.example.services.MapTilerTileEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -227,5 +230,52 @@ class PermissionsAndIsolationTest {
         assertFalse(Permissions.isCachedMembershipValid("uid_1", "uid_1", now - Permissions.MEMBERSHIP_CACHE_TTL_MS - 1L, now))
         assertFalse(Permissions.isCachedMembershipValid("uid_1", "uid_2", now - 10_000L, now))
         assertFalse(Permissions.isCachedMembershipValid("", "", now - 10_000L, now))
+    }
+
+    @Test
+    fun ownerOnlyFileImports_consultantLivePhoto_and_contractorEngineerIsolation() {
+        // File imports allowed ONLY for Owner / Super Admin
+        assertTrue(Permissions.canImportFiles(ProjectRole.OWNER, "amerhussine9@gmail.com"))
+        assertFalse(Permissions.canImportFiles(ProjectRole.OWNER_ENGINEER, "oe@example.com"))
+        assertFalse(Permissions.canImportFiles(ProjectRole.CONSULTANT, "con@example.com"))
+        assertFalse(Permissions.canImportFiles(ProjectRole.SURVEYOR, "sur@example.com"))
+        assertFalse(Permissions.canImportFiles(ProjectRole.CONTRACTOR, "c@example.com"))
+        assertFalse(Permissions.canImportFiles(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+
+        // Consultant visual approval requires live road photo first
+        assertTrue(Permissions.requiresVisualApprovalLivePhoto(ProjectRole.CONSULTANT, "con@example.com"))
+        assertFalse(Permissions.requiresVisualApprovalLivePhoto(ProjectRole.OWNER, "amerhussine9@gmail.com"))
+        assertFalse(Permissions.requiresVisualApprovalLivePhoto(ProjectRole.OWNER_ENGINEER, "oe@example.com"))
+
+        // Contractor Engineer matches Contractor restrictions identically
+        assertTrue(Permissions.isContractorScoped(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+        assertFalse(Permissions.canAccessConsultantChat(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+        assertFalse(Permissions.canViewSurveyPoints(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+        assertFalse(Permissions.canUseAiActionProposals(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+        assertFalse(Permissions.canEditSections(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+        assertFalse(Permissions.canReviewVisual(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+        assertFalse(Permissions.canReviewElevation(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+        assertTrue(Permissions.canSubmitRequest(ProjectRole.CONTRACTOR_ENGINEER, "ce@example.com"))
+    }
+
+    @Test
+    fun mapTilerTileEngine_mercatorProjectionAndUrlsAreValid() {
+        assertNull(MapTilerTileEngine.configuredApiKey(""))
+        assertNull(MapTilerTileEngine.configuredApiKey("UNSET"))
+        assertNull(MapTilerTileEngine.configuredApiKey("MAPTILER_API_KEY_DEFAULT_VALUE"))
+        assertEquals("demoKey123", MapTilerTileEngine.configuredApiKey(" demoKey123 "))
+
+        val hybridUrl = MapTilerTileEngine.tileUrl(MapTilerStyle.HYBRID, 12, 2398, 1712, "demoKey123")
+        assertEquals("https://api.maptiler.com/maps/hybrid/256/12/2398/1712.jpg?key=demoKey123", hybridUrl)
+
+        val streetsUrl = MapTilerTileEngine.tileUrl(MapTilerStyle.STREETS, 12, 2398, 1712, "demoKey123")
+        assertEquals("https://api.maptiler.com/maps/streets-v2/256/12/2398/1712.png?key=demoKey123", streetsUrl)
+
+        val lat = 28.1099
+        val lng = 30.7503
+        val (px, py) = MapTilerTileEngine.latLngToWorldPixel(lat, lng, 13.0)
+        val (roundLat, roundLng) = MapTilerTileEngine.worldPixelToLatLng(px, py, 13.0)
+        assertEquals(lat, roundLat, 0.0001)
+        assertEquals(lng, roundLng, 0.0001)
     }
 }

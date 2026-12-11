@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.AssetKind
 import com.example.domain.model.ChainageEngine
+import com.example.domain.security.Permissions
 import com.example.ui.theme.SiteProgressThemeTokens
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.VectorLetterALogo
@@ -123,13 +124,26 @@ fun MainAppShell(
     val scheme = MaterialTheme.colorScheme
     val brand = SiteProgressThemeTokens.colors
     val systemIsDark = isSystemInDarkTheme()
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val canImportFiles = Permissions.canImportFiles(state.currentRole, viewModel.actorEmail)
+    val canManageProjects = Permissions.canManageProjects(state.currentRole, viewModel.actorEmail)
+    val canAccessChat = Permissions.canAccessConsultantChat(state.currentRole, viewModel.actorEmail)
+    val allowAiProposals = Permissions.canUseAiActionProposals(state.currentRole, viewModel.actorEmail)
+    val visibleTabs = remember(canAccessChat) {
+        AppTab.entries.filter { tab -> tab != AppTab.CHAT || canAccessChat }
+    }
+    var selectedTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var isMapFullscreen by rememberSaveable { mutableStateOf(false) }
     var showProjectSwitcher by remember { mutableStateOf(false) }
     var showNewProjectDialog by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
     var showConsultantChat by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(visibleTabs, selectedTab) {
+        if (selectedTab !in visibleTabs) {
+            selectedTab = visibleTabs.firstOrNull() ?: AppTab.DASHBOARD
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -154,7 +168,7 @@ fun MainAppShell(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                if (!isMapFullscreen || AppTab.entries[selectedTabIndex] != AppTab.MAP) {
+                if (!isMapFullscreen || selectedTab != AppTab.MAP) {
                 Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -214,14 +228,16 @@ fun MainAppShell(
                                     }
                                 )
                             }
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                                text = { Text("إنشاء مشروع جديد", fontWeight = FontWeight.Bold) },
-                                onClick = {
-                                    showProjectSwitcher = false
-                                    showNewProjectDialog = true
-                                }
-                            )
+                            if (canManageProjects) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                    text = { Text("إنشاء مشروع جديد", fontWeight = FontWeight.Bold) },
+                                    onClick = {
+                                        showProjectSwitcher = false
+                                        showNewProjectDialog = true
+                                    }
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -269,17 +285,21 @@ fun MainAppShell(
                                 tint = brand.onTopBarContainer
                             )
                         }
-                        IconButton(
-                            onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
-                            modifier = Modifier.testTag("top_import_file_button")
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = "استيراد ملف", tint = brand.onTopBarContainer)
+                        if (canImportFiles) {
+                            IconButton(
+                                onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                                modifier = Modifier.testTag("top_import_file_button")
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = "استيراد ملف", tint = brand.onTopBarContainer)
+                            }
                         }
-                        IconButton(
-                            onClick = { showNewProjectDialog = true },
-                            modifier = Modifier.testTag("top_new_project_button")
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "مشروع جديد", tint = brand.gold)
+                        if (canManageProjects) {
+                            IconButton(
+                                onClick = { showNewProjectDialog = true },
+                                modifier = Modifier.testTag("top_new_project_button")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "مشروع جديد", tint = brand.gold)
+                            }
                         }
                     }
                 )
@@ -290,14 +310,13 @@ fun MainAppShell(
                 }
             },
             floatingActionButton = {
-                val activeTab = AppTab.entries[selectedTabIndex]
                 if (state.modules.aiEnabled &&
-                    activeTab != AppTab.AI &&
-                    activeTab != AppTab.CHAT &&
-                    (!isMapFullscreen || activeTab != AppTab.MAP)
+                    selectedTab != AppTab.AI &&
+                    selectedTab != AppTab.CHAT &&
+                    (!isMapFullscreen || selectedTab != AppTab.MAP)
                 ) {
                     FloatingActionButton(
-                        onClick = { selectedTabIndex = AppTab.AI.ordinal },
+                        onClick = { selectedTab = AppTab.AI },
                         containerColor = scheme.primary,
                         contentColor = scheme.onPrimary,
                         shape = CircleShape,
@@ -308,7 +327,7 @@ fun MainAppShell(
                 }
             },
             bottomBar = {
-                if (!isExpanded && (!isMapFullscreen || AppTab.entries[selectedTabIndex] != AppTab.MAP)) {
+                if (!isExpanded && (!isMapFullscreen || selectedTab != AppTab.MAP)) {
                     Column {
                         HorizontalDivider(
                             thickness = if (brand.isHighContrast) 2.dp else 1.dp,
@@ -326,13 +345,13 @@ fun MainAppShell(
                                     .padding(horizontal = 2.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AppTab.entries.forEachIndexed { idx, tab ->
-                                    val selected = selectedTabIndex == idx
+                                visibleTabs.forEach { tab ->
+                                    val selected = selectedTab == tab
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .clickable { selectedTabIndex = idx }
+                                            .clickable { selectedTab = tab }
                                             .padding(vertical = 5.dp)
                                             .testTag(tab.testTag),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -380,16 +399,16 @@ fun MainAppShell(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (isExpanded && (!isMapFullscreen || AppTab.entries[selectedTabIndex] != AppTab.MAP)) {
+                if (isExpanded && (!isMapFullscreen || selectedTab != AppTab.MAP)) {
                     NavigationRail(
                         containerColor = scheme.surface,
                         contentColor = scheme.onSurface,
                         modifier = Modifier.fillMaxHeight()
                     ) {
-                        AppTab.entries.forEachIndexed { idx, tab ->
+                        visibleTabs.forEach { tab ->
                             NavigationRailItem(
-                                selected = selectedTabIndex == idx,
-                                onClick = { selectedTabIndex = idx },
+                                selected = selectedTab == tab,
+                                onClick = { selectedTab = tab },
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
                                 label = { Text(tab.label) },
                                 modifier = Modifier.testTag(tab.testTag)
@@ -399,14 +418,15 @@ fun MainAppShell(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    when (AppTab.entries[selectedTabIndex]) {
+                    when (selectedTab) {
                         AppTab.DASHBOARD -> DashboardTab(
                             state = state,
+                            actorEmail = viewModel.actorEmail,
                             onCreateProject = { showNewProjectDialog = true },
                             onImportFile = { filePickerLauncher.launch(arrayOf("*/*")) },
-                            onOpenAi = { selectedTabIndex = AppTab.AI.ordinal },
-                            onGoToSections = { selectedTabIndex = AppTab.SECTIONS.ordinal },
-                            onGoToMap = { selectedTabIndex = AppTab.MAP.ordinal }
+                            onOpenAi = { selectedTab = AppTab.AI },
+                            onGoToSections = { selectedTab = AppTab.SECTIONS },
+                            onGoToMap = { selectedTab = AppTab.MAP }
                         )
                         AppTab.MAP -> MapTab(
                             state = state,
@@ -415,7 +435,7 @@ fun MainAppShell(
                             onToggleFullscreen = { isMapFullscreen = it },
                             onNavigateToSections = {
                                 isMapFullscreen = false
-                                selectedTabIndex = AppTab.SECTIONS.ordinal
+                                selectedTab = AppTab.SECTIONS
                             },
                             onCreateProject = { showNewProjectDialog = true }
                         )
@@ -430,11 +450,25 @@ fun MainAppShell(
                             viewModel = viewModel,
                             onCreateProject = { showNewProjectDialog = true }
                         )
-                        AppTab.CHAT -> ConsultantChatScreen(
-                            state = state,
-                            viewModel = viewModel,
-                            onCreateProject = { showNewProjectDialog = true }
-                        )
+                        AppTab.CHAT -> {
+                            if (canAccessChat) {
+                                ConsultantChatScreen(
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onCreateProject = { showNewProjectDialog = true }
+                                )
+                            } else {
+                                DashboardTab(
+                                    state = state,
+                                    actorEmail = viewModel.actorEmail,
+                                    onCreateProject = { showNewProjectDialog = true },
+                                    onImportFile = { filePickerLauncher.launch(arrayOf("*/*")) },
+                                    onOpenAi = { selectedTab = AppTab.AI },
+                                    onGoToSections = { selectedTab = AppTab.SECTIONS },
+                                    onGoToMap = { selectedTab = AppTab.MAP }
+                                )
+                            }
+                        }
                         AppTab.AI -> AiAssistantTab(
                             state = state,
                             viewModel = viewModel
@@ -442,8 +476,8 @@ fun MainAppShell(
                         AppTab.SETTINGS -> MoreTab(
                             state = state,
                             viewModel = viewModel,
-                            onNavigateToChat = { selectedTabIndex = AppTab.CHAT.ordinal },
-                            onOpenAi = { selectedTabIndex = AppTab.AI.ordinal },
+                            onNavigateToChat = { if (canAccessChat) selectedTab = AppTab.CHAT },
+                            onOpenAi = { selectedTab = AppTab.AI },
                             onSignOut = onSignOutOrSwitchAccount,
                             onLinkGoogle = onRequestGoogleLink
                         )
@@ -453,7 +487,7 @@ fun MainAppShell(
         }
     }
 
-    if (showConsultantChat) {
+    if (showConsultantChat && canAccessChat) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { showConsultantChat = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -481,8 +515,9 @@ fun MainAppShell(
         }
     }
 
-    if (showNewProjectDialog) {
+    if (showNewProjectDialog && canManageProjects) {
         NewProjectWizardDialog(
+            canImportFiles = canImportFiles,
             onDismiss = { showNewProjectDialog = false },
             onCreate = { name, kind, crs, lenKm ->
                 viewModel.createProject(name, kind, crs, lenKm)
@@ -509,6 +544,7 @@ fun MainAppShell(
     if (showAiSheet) {
         AiAssistantModalSheet(
             state = state,
+            allowProposals = allowAiProposals,
             onDismiss = { showAiSheet = false },
             onSendPrompt = { viewModel.askAi(it) },
             onApplyProposal = { viewModel.applyAiProposal(it) },
@@ -539,6 +575,7 @@ private fun SyncStatusPill(state: MainUiState) {
 
 @Composable
 private fun NewProjectWizardDialog(
+    canImportFiles: Boolean,
     onDismiss: () -> Unit,
     onCreate: (String, AssetKind, String, Double) -> Unit,
     onCreateFromFile: () -> Unit
@@ -555,14 +592,16 @@ private fun NewProjectWizardDialog(
         title = { Text("إنشاء مشروع جديد", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedButton(
-                    onClick = onCreateFromFile,
-                    border = BorderStroke(1.dp, brand.gold),
-                    modifier = Modifier.fillMaxWidth().testTag("wizard_import_file_button")
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("استيراد وتعرف تلقائي من ملف KMZ / DXF / واتساب")
+                if (canImportFiles) {
+                    OutlinedButton(
+                        onClick = onCreateFromFile,
+                        border = BorderStroke(1.dp, brand.gold),
+                        modifier = Modifier.fillMaxWidth().testTag("wizard_import_file_button")
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("استيراد وتعرف تلقائي من ملف KMZ / DXF / واتساب")
+                    }
                 }
 
                 OutlinedTextField(
@@ -679,6 +718,7 @@ private fun SmartImportPreviewDialog(
 @Composable
 private fun AiAssistantModalSheet(
     state: MainUiState,
+    allowProposals: Boolean,
     onDismiss: () -> Unit,
     onSendPrompt: (String) -> Unit,
     onApplyProposal: (com.example.domain.model.AiActionProposal) -> Unit,
@@ -700,7 +740,9 @@ private fun AiAssistantModalSheet(
                 Column {
                     Text("المساعد الهندسي الذكي", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        if (state.settings.useCustomApiKey) "يعمل بمفتاح Gemini API المخصص" else "يعمل بالذكاء السحابي المدمج (Gemini AI Logic)",
+                        if (!allowProposals) "استفسار وقراءة فقط لبيانات شركتك"
+                        else if (state.settings.useCustomApiKey) "يعمل بمفتاح Gemini API المخصص"
+                        else "يعمل بالذكاء السحابي المدمج (Gemini AI Logic)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurfaceVariant
                     )
@@ -709,13 +751,15 @@ private fun AiAssistantModalSheet(
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { input = "لخص لي نسب التنفيذ وأعلى شركة حالياً" },
+                    onClick = { input = if (allowProposals) "لخص لي نسب التنفيذ وأعلى شركة حالياً" else "لخص لي موقف تنفيذ شركتي الحالي" },
                     modifier = Modifier.weight(1f)
                 ) { Text("ملخص التنفيذ", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                OutlinedButton(
-                    onClick = { input = "ضيف قطاع فرمة على SR10 من 0+500 لـ 1+200 لشركة الخليج" },
-                    modifier = Modifier.weight(1f)
-                ) { Text("أمر إضافة قطاع", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                if (allowProposals) {
+                    OutlinedButton(
+                        onClick = { input = "ضيف قطاع فرمة على SR10 من 0+500 لـ 1+200 لشركة الخليج" },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("أمر إضافة قطاع", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
             }
 
             Column(
@@ -727,7 +771,8 @@ private fun AiAssistantModalSheet(
             ) {
                 if (state.aiMessages.isEmpty()) {
                     Text(
-                        "اسألني عن أي طريق أو شركة أو طلب، أو اطلب مني مباشرة إضافة قطاع جديد بالمشروع!",
+                        if (allowProposals) "اسألني عن أي طريق أو شركة أو طلب، أو اطلب مني مباشرة إضافة قطاع جديد بالمشروع!"
+                        else "اسألني عن موقف تنفيذ وطلبات شركتك فقط — غير متاح إضافة أو تعديل بيانات.",
                         color = scheme.onSurfaceVariant
                     )
                 }
@@ -762,24 +807,26 @@ private fun AiAssistantModalSheet(
                 }
             }
 
-            state.aiProposal?.let { prop ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = brand.gravel2Emerald.copy(alpha = 0.12f)),
-                    border = BorderStroke(1.dp, brand.gravel2Emerald),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("إجراء مقترح جاهز للتنفيذ (${prop.actionType})", fontWeight = FontWeight.Bold, color = brand.gravel2Emerald)
-                        Text("الطريق: ${prop.assetCode} | الشركة: ${prop.companyName} | البند: ${prop.workItemKey}")
-                        Text("المحطات: ${ChainageEngine.formatMetersToChainage(prop.fromM.toLong())} → ${ChainageEngine.formatMetersToChainage(prop.toM.toLong())}")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { onApplyProposal(prop) },
-                                modifier = Modifier.testTag("apply_ai_proposal_button")
-                            ) {
-                                Text("تنفيذ وحفظ تلقائي")
+            if (allowProposals) {
+                state.aiProposal?.let { prop ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = brand.gravel2Emerald.copy(alpha = 0.12f)),
+                        border = BorderStroke(1.dp, brand.gravel2Emerald),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("إجراء مقترح جاهز للتنفيذ (${prop.actionType})", fontWeight = FontWeight.Bold, color = brand.gravel2Emerald)
+                            Text("الطريق: ${prop.assetCode} | الشركة: ${prop.companyName} | البند: ${prop.workItemKey}")
+                            Text("المحطات: ${ChainageEngine.formatMetersToChainage(prop.fromM.toLong())} → ${ChainageEngine.formatMetersToChainage(prop.toM.toLong())}")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { onApplyProposal(prop) },
+                                    modifier = Modifier.testTag("apply_ai_proposal_button")
+                                ) {
+                                    Text("تنفيذ وحفظ تلقائي")
+                                }
+                                TextButton(onClick = onDismissProposal) { Text("تجاهل") }
                             }
-                            TextButton(onClick = onDismissProposal) { Text("تجاهل") }
                         }
                     }
                 }

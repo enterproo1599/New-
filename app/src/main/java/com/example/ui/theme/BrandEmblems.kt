@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -58,8 +59,8 @@ import com.example.domain.model.BrandConstants
 import kotlinx.coroutines.delay
 
 /**
- * Pure-vector architectural monogram featuring letter 'A' with surveying benchmark geometry.
- * Uses only one lightweight infinite glow transition when animated = true.
+ * Pure-vector Pivot ('P') emblem blended with "الريف المصري" horizon arcs & botanical fronds,
+ * featuring an animated traveling light shimmer sweep.
  */
 @Composable
 fun VectorLetterALogo(
@@ -68,39 +69,45 @@ fun VectorLetterALogo(
     modifier: Modifier = Modifier
 ) {
     val brand = SiteProgressThemeTokens.colors
-    val pulse = if (animated) {
-        val infiniteTransition = rememberInfiniteTransition(label = "emblemGlow")
-        val value by infiniteTransition.animateFloat(
-            initialValue = 0.85f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1400, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pulse"
-        )
-        value
-    } else {
-        1f
-    }
+    val infiniteTransition = if (animated) rememberInfiniteTransition(label = "pivotEmblemGlow") else null
+    val pulse = infiniteTransition?.animateFloat(
+        initialValue = 0.82f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse"
+    )?.value ?: 1f
+
+    val sweepProgress = infiniteTransition?.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "lightSweep"
+    )?.value ?: -1f
 
     val ringColors = if (brand.isHighContrast) {
         listOf(brand.deepSlate, brand.warmAmber, brand.deepSlate)
     } else {
-        listOf(brand.gold, brand.warmAmber, brand.softGold)
+        listOf(brand.gold, brand.warmAmber, brand.softGold, brand.gold)
     }
     val innerBg = if (brand.isHighContrast) {
         listOf(brand.pureWhite, brand.heroChipBg)
     } else {
-        listOf(brand.midnightSlate, brand.deepSlate)
+        listOf(brand.midnightSlate, brand.deepSlate, brand.abyssSlate)
     }
-    val strokeGrad = if (brand.isHighContrast) {
+    val pStrokeGrad = if (brand.isHighContrast) {
         listOf(brand.deepSlate, brand.warmAmber, brand.deepSlate)
     } else {
         listOf(brand.softGold, brand.gold, brand.warmAmber)
     }
+    val leafColor = if (brand.isHighContrast) brand.gravel2Emerald else Color(0xFF10B981)
+    val leafHighlight = if (brand.isHighContrast) brand.warmAmber else brand.softGold
     val centerCut = if (brand.isHighContrast) brand.pureWhite else brand.deepSlate
-    val centerDot = if (brand.isHighContrast) brand.warmAmber else brand.softGold
 
     Box(
         contentAlignment = Alignment.Center,
@@ -109,7 +116,7 @@ fun VectorLetterALogo(
             .clip(CircleShape)
             .background(Brush.radialGradient(colors = innerBg))
             .border(
-                width = 2.dp,
+                width = if (brand.isHighContrast) 2.5.dp else 2.dp,
                 brush = Brush.linearGradient(colors = ringColors),
                 shape = CircleShape
             )
@@ -117,71 +124,96 @@ fun VectorLetterALogo(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(size * 0.14f)
+                .padding(size * 0.12f)
         ) {
             val w = this.size.width
             val h = this.size.height
 
+            // Outer surveying compass halo
             drawCircle(
-                color = ringColors.first().copy(alpha = 0.28f * pulse),
+                color = ringColors.first().copy(alpha = 0.34f * pulse),
                 radius = w * 0.48f,
-                style = Stroke(width = 1.6f)
+                style = Stroke(width = 1.8f)
             )
-            drawCircle(
-                color = brand.warmAmber.copy(alpha = 0.20f),
-                radius = w * 0.36f,
-                style = Stroke(width = 1.2f)
+            // Al-Rife fertile horizon arc at the base
+            drawArc(
+                brush = Brush.horizontalGradient(listOf(leafColor.copy(alpha = 0.25f), leafColor, leafHighlight)),
+                startAngle = 22f,
+                sweepAngle = 136f,
+                useCenter = false,
+                topLeft = Offset(w * 0.08f, h * 0.14f),
+                size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.80f),
+                style = Stroke(width = w * 0.065f, cap = StrokeCap.Round)
             )
 
-            val apex = Offset(w * 0.50f, h * 0.08f)
-            val leftFoot = Offset(w * 0.14f, h * 0.88f)
-            val rightFoot = Offset(w * 0.86f, h * 0.88f)
+            // Stylized Al-Rife wheat/palm fronds cradling the right/bottom curve
+            val frondBase = Offset(w * 0.62f, h * 0.82f)
+            val frondRight = Path().apply {
+                moveTo(frondBase.x, frondBase.y)
+                quadraticTo(w * 0.88f, h * 0.68f, w * 0.86f, h * 0.42f)
+                quadraticTo(w * 0.72f, h * 0.62f, frondBase.x, frondBase.y)
+                close()
+            }
+            drawPath(path = frondRight, color = leafColor.copy(alpha = 0.88f))
 
-            val outerA = Path().apply {
-                moveTo(leftFoot.x, leftFoot.y)
-                lineTo(apex.x, apex.y)
-                lineTo(rightFoot.x, rightFoot.y)
+            val frondInner = Path().apply {
+                moveTo(w * 0.48f, h * 0.85f)
+                quadraticTo(w * 0.72f, h * 0.76f, w * 0.78f, h * 0.56f)
+                quadraticTo(w * 0.62f, h * 0.68f, w * 0.48f, h * 0.85f)
+                close()
+            }
+            drawPath(path = frondInner, color = leafHighlight.copy(alpha = 0.82f))
+
+            // Bold Pivot 'P' architectural monogram
+            val pPath = Path().apply {
+                moveTo(w * 0.30f, h * 0.84f)
+                lineTo(w * 0.30f, h * 0.17f)
+                lineTo(w * 0.56f, h * 0.17f)
+                cubicTo(
+                    w * 0.78f, h * 0.17f,
+                    w * 0.78f, h * 0.53f,
+                    w * 0.56f, h * 0.53f
+                )
+                lineTo(w * 0.34f, h * 0.53f)
             }
             drawPath(
-                path = outerA,
-                brush = Brush.linearGradient(colors = strokeGrad),
-                style = Stroke(width = w * 0.115f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                path = pPath,
+                brush = Brush.linearGradient(colors = pStrokeGrad),
+                style = Stroke(width = w * 0.125f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
 
-            val innerLeft = Offset(w * 0.28f, h * 0.88f)
-            val innerRight = Offset(w * 0.72f, h * 0.88f)
-            val innerApex = Offset(w * 0.50f, h * 0.30f)
-            drawLine(
+            // Pivot benchmark jewel inside P counter
+            drawCircle(
                 color = centerCut,
-                start = innerLeft,
-                end = innerApex,
-                strokeWidth = w * 0.03f
+                radius = w * 0.068f,
+                center = Offset(w * 0.52f, h * 0.35f)
             )
-            drawLine(
-                color = ringColors.first().copy(alpha = 0.8f),
-                start = innerApex,
-                end = innerRight,
-                strokeWidth = w * 0.025f
+            drawCircle(
+                color = leafHighlight.copy(alpha = pulse),
+                radius = w * 0.042f,
+                center = Offset(w * 0.52f, h * 0.35f)
             )
 
-            val crossY = h * 0.63f
-            drawLine(
-                brush = Brush.horizontalGradient(listOf(brand.warmAmber, centerDot, brand.warmAmber)),
-                start = Offset(w * 0.25f, crossY),
-                end = Offset(w * 0.75f, crossY),
-                strokeWidth = w * 0.075f,
-                cap = StrokeCap.Round
-            )
-            drawCircle(
-                color = centerCut,
-                radius = w * 0.065f,
-                center = Offset(w * 0.50f, crossY)
-            )
-            drawCircle(
-                color = centerDot,
-                radius = w * 0.038f,
-                center = Offset(w * 0.50f, crossY)
-            )
+            // Animated traveling light shimmer sweep across the emblem
+            if (sweepProgress in -0.35f..1.35f) {
+                val beamX = w * sweepProgress
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = if (brand.isHighContrast) 0.55f else 0.75f),
+                            brand.softGold.copy(alpha = 0.65f),
+                            Color.Transparent
+                        ),
+                        start = Offset(beamX - w * 0.25f, 0f),
+                        end = Offset(beamX + w * 0.25f, h)
+                    ),
+                    start = Offset(beamX - w * 0.18f, 0f),
+                    end = Offset(beamX + w * 0.18f, h),
+                    strokeWidth = w * 0.16f,
+                    cap = StrokeCap.Round
+                )
+            }
         }
     }
 }

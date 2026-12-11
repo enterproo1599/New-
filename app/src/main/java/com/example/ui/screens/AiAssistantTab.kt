@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.ChainageEngine
+import com.example.domain.security.Permissions
 import com.example.ui.theme.SiteProgressThemeTokens
 import com.example.ui.viewmodel.MainUiState
 import com.example.ui.viewmodel.MainViewModel
@@ -63,15 +64,26 @@ fun AiAssistantTab(
     val brand = SiteProgressThemeTokens.colors
     val listState = rememberLazyListState()
     var input by remember { mutableStateOf("") }
+    val allowProposals = Permissions.canUseAiActionProposals(state.currentRole, viewModel.actorEmail)
+    val isContractor = Permissions.isContractorScoped(state.currentRole, viewModel.actorEmail)
 
-    val quickPrompts = remember {
-        listOf(
-            "لخص لي الموقف التنفيذي للمشروع",
-            "اشرح خطوات استلام طبقة الأساس والفرمة",
-            "احسب كمية الأسفلت لطريق 1 كم عرض 10م",
-            "صغ لي رسالة رسمية للاستشاري",
-            "ضيف قطاع فرمة على SR10 من 0+500 لـ 1+200 لشركة الخليج"
-        )
+    val quickPrompts = remember(allowProposals, isContractor) {
+        if (allowProposals) {
+            listOf(
+                "لخص لي الموقف التنفيذي للمشروع",
+                "اشرح خطوات استلام طبقة الأساس والفرمة",
+                "احسب كمية الأسفلت لطريق 1 كم عرض 10م",
+                "صغ لي رسالة رسمية للاستشاري",
+                "ضيف قطاع فرمة على SR10 من 0+500 لـ 1+200 لشركة الخليج"
+            )
+        } else {
+            listOf(
+                "لخص لي الموقف التنفيذي لشركتي فقط",
+                "ما هي طلبات الفحص المعلقة لشركتي؟",
+                "اشرح خطوات استلام طبقة الأساس والفرمة",
+                "صغ لي رسالة رسمية للاستشاري"
+            )
+        }
     }
 
     LaunchedEffect(state.aiMessages.size, state.aiLoading) {
@@ -125,7 +137,8 @@ fun AiAssistantTab(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "اسألني في أي موضوع عام أو هندسي أو عن مشروعك",
+                                if (isContractor) "استفسار وقراءة فقط عن شركتك (بدون تعديل بيانات)"
+                                else "اسألني في أي موضوع عام أو هندسي أو عن مشروعك",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = scheme.onSurfaceVariant
                             )
@@ -180,12 +193,17 @@ fun AiAssistantTab(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    "مرحباً بك في مساحة الذكاء الاصطناعي الحرة",
+                                    if (isContractor) "مرحباً بك في مساعد الاستفسارات لشركتك"
+                                    else "مرحباً بك في مساحة الذكاء الاصطناعي الحرة",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "اكتب أي سؤال أو موضوع تريد مناقشته هنا — مواصفات هندسية، حساب كميات، خطابات رسمية، مشاكل موقع، أو استفسارات عامة — وسأرد عليك فوراً.",
+                                    if (isContractor) {
+                                        "اسألني عن نسب تنفيذ شركتك وطلبات الفحص أو المواصفات الهندسية فقط — الإضافة أو التعديل على المشروع غير متاح من هنا."
+                                    } else {
+                                        "اكتب أي سؤال أو موضوع تريد مناقشته هنا — مواصفات هندسية، حساب كميات، خطابات رسمية، مشاكل موقع، أو استفسارات عامة — وسأرد عليك فوراً."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = scheme.onSurfaceVariant
                                 )
@@ -273,29 +291,31 @@ fun AiAssistantTab(
                 }
             }
 
-            state.aiProposal?.let { prop ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = brand.gravel2Emerald.copy(alpha = 0.12f)),
-                    border = BorderStroke(1.5.dp, brand.gravel2Emerald),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            "إجراء مقترح جاهز للتنفيذ (${prop.actionType})",
-                            fontWeight = FontWeight.Bold,
-                            color = brand.gravel2Emerald
-                        )
-                        Text("الطريق: ${prop.assetCode} | الشركة: ${prop.companyName} | البند: ${prop.workItemKey}")
-                        Text("المحطات: ${ChainageEngine.formatMetersToChainage(prop.fromM.toLong())} → ${ChainageEngine.formatMetersToChainage(prop.toM.toLong())}")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { viewModel.applyAiProposal(prop) },
-                                modifier = Modifier.testTag("apply_ai_proposal_button")
-                            ) {
-                                Text("تنفيذ وحفظ تلقائي")
-                            }
-                            TextButton(onClick = { viewModel.dismissAiProposal() }) {
-                                Text("تجاهل")
+            if (allowProposals) {
+                state.aiProposal?.let { prop ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = brand.gravel2Emerald.copy(alpha = 0.12f)),
+                        border = BorderStroke(1.5.dp, brand.gravel2Emerald),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "إجراء مقترح جاهز للتنفيذ (${prop.actionType})",
+                                fontWeight = FontWeight.Bold,
+                                color = brand.gravel2Emerald
+                            )
+                            Text("الطريق: ${prop.assetCode} | الشركة: ${prop.companyName} | البند: ${prop.workItemKey}")
+                            Text("المحطات: ${ChainageEngine.formatMetersToChainage(prop.fromM.toLong())} → ${ChainageEngine.formatMetersToChainage(prop.toM.toLong())}")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { viewModel.applyAiProposal(prop) },
+                                    modifier = Modifier.testTag("apply_ai_proposal_button")
+                                ) {
+                                    Text("تنفيذ وحفظ تلقائي")
+                                }
+                                TextButton(onClick = { viewModel.dismissAiProposal() }) {
+                                    Text("تجاهل")
+                                }
                             }
                         }
                     }

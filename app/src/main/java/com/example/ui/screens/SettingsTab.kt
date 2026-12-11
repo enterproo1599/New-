@@ -165,6 +165,12 @@ fun SettingsTab(
                             modifier = Modifier.fillMaxWidth().testTag("settings_link_google_button")
                         ) { Text("تسجيل / ربط حساب Google للمزامنة") }
                     }
+                    OutlinedButton(
+                        onClick = { viewModel.syncNow() },
+                        modifier = Modifier.fillMaxWidth().testTag("settings_sync_now_button")
+                    ) {
+                        Text("مزامنة فورية مع السحابة الآن (${state.syncStatus.pendingOps} معلق)")
+                    }
                     OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().testTag("sign_out_button")) {
                         Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -173,12 +179,44 @@ fun SettingsTab(
                 }
             }
 
-            if (canManageAccess && state.pendingAccessRequests.isNotEmpty()) {
-                item {
-                    SectionCard(title = "طلبات الوصول المعلقة (${state.pendingAccessRequests.size})") {
+            if (canManageAccess) {
+                item(key = "owner_gmail_approvals_inbox") {
+                    SectionCard(title = "صندوق موافقة المالك على طلبات Gmail (${state.pendingAccessRequests.size})") {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "أي مستخدم يسجل بـ Google بدون كود يظهر هنا بانتظار موافقتك قبل دخوله للتطبيق.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = { viewModel.refreshPendingAccessRequests() },
+                                modifier = Modifier.testTag("refresh_access_requests_button")
+                            ) {
+                                Text("تحديث")
+                            }
+                        }
+
                         val targetProject = state.activeProject
                         if (targetProject == null) {
                             Text("أنشئ أو اختر مشروعاً لاعتماد الطلبات عليه.", color = scheme.error)
+                        } else if (state.pendingAccessRequests.isEmpty()) {
+                            Surface(
+                                color = scheme.surfaceVariant,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("empty_access_requests_notice")
+                            ) {
+                                Text(
+                                    text = "لا توجد طلبات دخول معلقة الآن. عند تسجيل أي عضو جديد بحساب Google سيظهر حسابه ودوره المقترح هنا فوراً.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
                         } else {
                             state.pendingAccessRequests.forEach { req ->
                                 var assignedRole by remember(req.userId) {
@@ -187,10 +225,11 @@ fun SettingsTab(
                                 var assignedCompany by remember(req.userId) {
                                     mutableStateOf(req.requestedCompanyName)
                                 }
+                                val requiresCompanyScope = assignedRole == ProjectRole.CONTRACTOR || assignedRole == ProjectRole.CONTRACTOR_ENGINEER
                                 Surface(
                                     color = scheme.surfaceVariant,
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().testTag("pending_request_card_${req.userId}")
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(12.dp),
@@ -212,6 +251,7 @@ fun SettingsTab(
                                                 ProjectRole.SITE_ENG,
                                                 ProjectRole.SURVEYOR,
                                                 ProjectRole.CONTRACTOR,
+                                                ProjectRole.CONTRACTOR_ENGINEER,
                                                 ProjectRole.VIEWER
                                             ).forEach { r ->
                                                 val chosen = assignedRole == r
@@ -221,26 +261,38 @@ fun SettingsTab(
                                                 ) { Text(r.arabicLabel) }
                                             }
                                         }
-                                        if (assignedRole == ProjectRole.CONTRACTOR) {
+                                        if (requiresCompanyScope) {
                                             OutlinedTextField(
                                                 value = assignedCompany,
                                                 onValueChange = { assignedCompany = it },
-                                                label = { Text("اسم الشركة المعزولة للمقاول") },
+                                                label = { Text("اسم الشركة المعزولة للمقاول/مهندس المقاول") },
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
+                                            if (state.companies.isNotEmpty()) {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    state.companies.forEach { co ->
+                                                        OutlinedButton(onClick = { assignedCompany = co.canonicalName }) {
+                                                            Text(co.canonicalName)
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                             Button(
                                                 onClick = {
-                                                    val scopeId = if (assignedRole == ProjectRole.CONTRACTOR && assignedCompany.isNotBlank()) {
+                                                    val scopeId = if (requiresCompanyScope && assignedCompany.isNotBlank()) {
                                                         state.companies.firstOrNull {
                                                             it.canonicalName.equals(assignedCompany.trim(), ignoreCase = true)
                                                         }?.id ?: Permissions.companyIdForName(assignedCompany)
                                                     } else null
                                                     viewModel.approveAccessRequest(req, targetProject.id, assignedRole, scopeId)
                                                 },
-                                                enabled = assignedRole != ProjectRole.CONTRACTOR || assignedCompany.isNotBlank(),
+                                                enabled = !requiresCompanyScope || assignedCompany.isNotBlank(),
                                                 modifier = Modifier.weight(1f).testTag("approve_access_${req.userId}")
                                             ) {
                                                 Icon(Icons.Rounded.Check, contentDescription = null)
@@ -437,7 +489,8 @@ fun SettingsTab(
                                 ProjectRole.CONSULTANT,
                                 ProjectRole.SITE_ENG,
                                 ProjectRole.SURVEYOR,
-                                ProjectRole.CONTRACTOR
+                                ProjectRole.CONTRACTOR,
+                                ProjectRole.CONTRACTOR_ENGINEER
                             ).forEach { r ->
                                 OutlinedButton(
                                     onClick = { selectedInviteRole = r },
@@ -452,11 +505,12 @@ fun SettingsTab(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        if (selectedInviteRole == ProjectRole.CONTRACTOR) {
+                        val inviteNeedsScope = selectedInviteRole == ProjectRole.CONTRACTOR || selectedInviteRole == ProjectRole.CONTRACTOR_ENGINEER
+                        if (inviteNeedsScope) {
                             OutlinedTextField(
                                 value = inviteCompanyName,
                                 onValueChange = { inviteCompanyName = it },
-                                label = { Text("اسم الشركة المقاولة (إلزامي لعزل بيانات المقاول)") },
+                                label = { Text("اسم الشركة المقاولة (إلزامي لعزل البيانات)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -475,14 +529,14 @@ fun SettingsTab(
                         }
                         Button(
                             onClick = {
-                                val scopedId = if (selectedInviteRole == ProjectRole.CONTRACTOR && inviteCompanyName.isNotBlank()) {
+                                val scopedId = if (inviteNeedsScope && inviteCompanyName.isNotBlank()) {
                                     state.companies.firstOrNull {
                                         it.canonicalName.equals(inviteCompanyName.trim(), ignoreCase = true)
                                     }?.id ?: Permissions.companyIdForName(inviteCompanyName)
                                 } else null
                                 viewModel.generateInviteCode(selectedInviteRole, inviteLabel, scopedId)
                             },
-                            enabled = selectedInviteRole != ProjectRole.CONTRACTOR || inviteCompanyName.isNotBlank(),
+                            enabled = !inviteNeedsScope || inviteCompanyName.isNotBlank(),
                             modifier = Modifier.fillMaxWidth().testTag("generate_invite_code_button")
                         ) {
                             Icon(Icons.Rounded.Key, contentDescription = null)
