@@ -16,9 +16,7 @@ import com.example.domain.model.ProjectRole
 import com.example.domain.model.SurveyPointRecord
 import com.example.domain.model.WorkSectionRecord
 import com.example.domain.security.Permissions
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -41,21 +39,24 @@ data class ResolvedMembership(
 )
 
 class CloudSyncRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val db: FirebaseFirestore?,
+    private val auth: FirebaseAuth? = FirebaseAvailability.safeAuth()
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        db = FirebaseAvailability.safeFirestore(context),
+        auth = FirebaseAvailability.safeAuth()
     )
 
+    private fun requireDb(): FirebaseFirestore {
+        return db ?: throw IllegalStateException("الوضع المحلي: السحابة غير مهيأة (google-services.json غير مضمن)")
+    }
+
     private fun requireUserId(): String {
-        return auth.currentUser?.uid
+        return auth?.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing cloud Firestore.")
     }
 
-    private fun currentUserEmail(): String? = auth.currentUser?.email
+    private fun currentUserEmail(): String? = auth?.currentUser?.email
 
     private fun safeFirestoreId(raw: String, fallbackPrefix: String): String {
         val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
@@ -76,7 +77,11 @@ class CloudSyncRepository(
         scopedCompanyId: String? = null,
         superAdminAll: Boolean = false
     ): Flow<List<T>> = flow {
-        val base = db.collection(collectionPath)
+        val firestore = db ?: run {
+            emit(emptyList())
+            return@flow
+        }
+        val base = firestore.collection(collectionPath)
         val query = when {
             !scopedCompanyId.isNullOrBlank() -> base.whereEqualTo("companyId", scopedCompanyId)
             superAdminAll -> base
@@ -90,7 +95,7 @@ class CloudSyncRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(fsErr ?: error, OperationType.LIST, collectionPath)
                     }
                     throw error
@@ -99,9 +104,13 @@ class CloudSyncRepository(
     }
 
     fun observeProjects(uid: String): Flow<List<ProjectRecord>> = flow {
+        val firestore = db ?: run {
+            emit(emptyList())
+            return@flow
+        }
         val path = "projects"
         val isSuper = Permissions.isSuperAdmin(currentUserEmail())
-        val query = if (isSuper) db.collection(path) else db.collection(path).whereArrayContains("memberUids", uid)
+        val query = if (isSuper) firestore.collection(path) else firestore.collection(path).whereArrayContains("memberUids", uid)
         emitAll(
             query.snapshots()
                 .map { snap -> snap.toObjects(ProjectRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -110,7 +119,7 @@ class CloudSyncRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -128,9 +137,10 @@ class CloudSyncRepository(
         if (Permissions.isContractorScoped(role, email)) {
             if (scopedCompanyId.isNullOrBlank()) return flowOf(emptyList())
             val docPath = "projects/$projectId/companies/$scopedCompanyId"
+            val firestore = db ?: return flowOf(emptyList())
             return flow {
                 emitAll(
-                    db.document(docPath).snapshots()
+                    firestore.document(docPath).snapshots()
                         .map { snap ->
                             listOfNotNull(snap.toObject(CompanyRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
                         }
@@ -139,7 +149,7 @@ class CloudSyncRepository(
                                 .filterIsInstance<FirebaseFirestoreException>()
                                 .firstOrNull()
                             if (fsErr == null && error is CancellationException) throw error
-                            if (auth.currentUser?.uid == uid) {
+                            if (auth?.currentUser?.uid == uid) {
                                 handleFirestoreError(fsErr ?: error, OperationType.GET, docPath)
                             }
                             throw error
@@ -246,9 +256,13 @@ class CloudSyncRepository(
     }
 
     fun observeOwnerInviteCodes(uid: String): Flow<List<InviteCodeRecord>> = flow {
+        val firestore = db ?: run {
+            emit(emptyList())
+            return@flow
+        }
         val path = "invite_codes"
         val isSuper = Permissions.isSuperAdmin(currentUserEmail())
-        val query = if (isSuper) db.collection(path) else db.collection(path).whereEqualTo("ownerId", uid)
+        val query = if (isSuper) firestore.collection(path) else firestore.collection(path).whereEqualTo("ownerId", uid)
         emitAll(
             query.snapshots()
                 .map { snap -> snap.toObjects(InviteCodeRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -257,7 +271,7 @@ class CloudSyncRepository(
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (fsErr == null && error is CancellationException) throw error
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(fsErr ?: error, OperationType.LIST, path)
                     }
                     throw error
@@ -266,9 +280,13 @@ class CloudSyncRepository(
     }
 
     fun observeProjectMember(projectId: String, uid: String): Flow<ProjectMemberRecord?> = flow {
+        val firestore = db ?: run {
+            emit(null)
+            return@flow
+        }
         val path = "projects/$projectId/members/$uid"
         emitAll(
-            db.document(path).snapshots()
+            firestore.document(path).snapshots()
                 .map { snap -> snap.toObject(ProjectMemberRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .catch { error ->
                     val fsErr = generateSequence(error) { it.cause }
@@ -293,7 +311,8 @@ class CloudSyncRepository(
             return Result.success(ResolvedMembership(preferredProjectId.orEmpty(), ProjectRole.OWNER, null))
         }
         return try {
-            val projSnap = db.collection("projects")
+            val firestore = requireDb()
+            val projSnap = firestore.collection("projects")
                 .whereArrayContains("memberUids", uid)
                 .get()
                 .await()
@@ -304,7 +323,7 @@ class CloudSyncRepository(
             }
             for (pid in orderedIds) {
                 val memberSnap = runCatching {
-                    db.document("projects/$pid/members/$uid").get().await()
+                    firestore.document("projects/$pid/members/$uid").get().await()
                 }.getOrNull()
                 val member = memberSnap?.toObject(ProjectMemberRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 if (member != null) {
@@ -335,7 +354,8 @@ class CloudSyncRepository(
         val safeUid = safeFirestoreId(uid, "user")
         val path = "access_requests/$safeUid"
         return try {
-            val ref = db.document(path)
+            val firestore = requireDb()
+            val ref = firestore.document(path)
             val snap = ref.get().await()
             val existing = snap.toObject(AccessRequestRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
             if (existing != null) {
@@ -382,9 +402,13 @@ class CloudSyncRepository(
     }
 
     fun observeMyAccessRequest(uid: String): Flow<AccessRequestRecord?> = flow {
+        val firestore = db ?: run {
+            emit(null)
+            return@flow
+        }
         val path = "access_requests/$uid"
         emitAll(
-            db.document(path).snapshots()
+            firestore.document(path).snapshots()
                 .map { snap -> snap.toObject(AccessRequestRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
                 .catch { error ->
                     val fsErr = generateSequence(error) { it.cause }
@@ -399,10 +423,11 @@ class CloudSyncRepository(
     fun observePendingAccessRequests(): Flow<List<AccessRequestRecord>> {
         val email = currentUserEmail()
         if (!Permissions.isSuperAdmin(email)) return flowOf(emptyList())
+        val firestore = db ?: return flowOf(emptyList())
         val path = "access_requests"
         return flow {
             emitAll(
-                db.collection(path)
+                firestore.collection(path)
                     .whereEqualTo("status", "pending")
                     .snapshots()
                     .map { snap -> snap.toObjects(AccessRequestRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
@@ -429,10 +454,11 @@ class CloudSyncRepository(
         val targetUid = safeFirestoreId(request.userId.ifBlank { request.id }, "user")
         val path = "access_requests/$targetUid"
         return try {
-            val projRef = db.collection("projects").document(pid)
+            val firestore = requireDb()
+            val projRef = firestore.collection("projects").document(pid)
             val memberRef = projRef.collection("members").document(targetUid)
-            val reqRef = db.collection("access_requests").document(targetUid)
-            val batch = db.batch()
+            val reqRef = firestore.collection("access_requests").document(targetUid)
+            val batch = firestore.batch()
             batch.update(
                 projRef,
                 mapOf(
@@ -479,7 +505,8 @@ class CloudSyncRepository(
         val targetUid = safeFirestoreId(userId, "user")
         val path = "access_requests/$targetUid"
         return try {
-            db.document(path).update(
+            val firestore = requireDb()
+            firestore.document(path).update(
                 mapOf(
                     "status" to "rejected",
                     "reviewedBy" to adminUid,
@@ -496,10 +523,11 @@ class CloudSyncRepository(
     }
 
     suspend fun upsertUserProfile(displayName: String, email: String, activeProjectId: String?): Result<Unit> {
-        var path = "users/${auth.currentUser?.uid ?: "anon"}"
+        var path = "users/${auth?.currentUser?.uid ?: "anon"}"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.collection("users").document(uid)
+            val ref = firestore.collection("users").document(uid)
             path = ref.path
             val snap = ref.get().await()
             if (snap.exists()) {
@@ -534,8 +562,9 @@ class CloudSyncRepository(
         val pid = safeFirestoreId(project.id, "proj")
         val path = "projects/$pid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val projRef = db.collection("projects").document(pid)
+            val projRef = firestore.collection("projects").document(pid)
             val snap = projRef.get().await()
             val members = (project.memberUids + uid).distinct().take(50)
 
@@ -557,7 +586,7 @@ class CloudSyncRepository(
                 )
                 projRef.update(updates).await()
             } else {
-                val batch = db.batch()
+                val batch = firestore.batch()
                 val projPayload = mapOf(
                     "ownerId" to uid,
                     "memberUids" to members,
@@ -603,8 +632,9 @@ class CloudSyncRepository(
         val cid = safeFirestoreId(company.id, "co")
         val path = "projects/$pid/companies/$cid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val snap = ref.get().await()
             val members = (company.memberUids + uid).distinct().take(50)
             if (snap.exists()) {
@@ -644,8 +674,9 @@ class CloudSyncRepository(
         val aid = safeFirestoreId(asset.id, "asset")
         val path = "projects/$pid/assets/$aid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val snap = ref.get().await()
             val members = (asset.memberUids + uid).distinct().take(50)
             val commonPairs = arrayOf<Pair<String, Any?>>(
@@ -686,8 +717,9 @@ class CloudSyncRepository(
         val sid = safeFirestoreId(section.id, "sec")
         val path = "projects/$pid/sections/$sid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val snap = ref.get().await()
             val members = (section.memberUids + uid).distinct().take(50)
             val lo = minOf(section.fromM, section.toM).coerceAtLeast(0L)
@@ -739,8 +771,9 @@ class CloudSyncRepository(
         val sid = safeFirestoreId(sectionId, "sec")
         val path = "projects/$pid/sections/$sid"
         return try {
+            val firestore = requireDb()
             requireUserId()
-            db.document(path).delete().await()
+            firestore.document(path).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -755,8 +788,9 @@ class CloudSyncRepository(
         val rid = safeFirestoreId(req.id, "req")
         val path = "projects/$pid/requests/$rid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val snap = ref.get().await()
             val members = (req.memberUids + uid).distinct().take(50)
             val lo = minOf(req.fromM, req.toM).coerceAtLeast(0L)
@@ -811,8 +845,9 @@ class CloudSyncRepository(
         val aid = safeFirestoreId(att.id, "att")
         val path = "projects/$pid/attachments/$aid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val snap = ref.get().await()
             val members = (att.memberUids + uid).distinct().take(50)
             val commonPairs = arrayOf<Pair<String, Any?>>(
@@ -852,8 +887,9 @@ class CloudSyncRepository(
         val mid = safeFirestoreId(msg.id, "chat")
         val path = "projects/$pid/consultant_chat/$mid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val members = (msg.memberUids + uid).distinct().take(50)
             val payload = mapOfNonNull(
                 "projectId" to pid,
@@ -886,8 +922,9 @@ class CloudSyncRepository(
         val mid = safeFirestoreId(messageId, "chat")
         val path = "projects/$pid/consultant_chat/$mid"
         return try {
+            val firestore = requireDb()
             requireUserId()
-            db.document(path).delete().await()
+            firestore.document(path).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -902,8 +939,9 @@ class CloudSyncRepository(
         val ptId = safeFirestoreId(pt.id, "pt")
         val path = "projects/$pid/survey_points/$ptId"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val snap = ref.get().await()
             val members = (pt.memberUids + uid).distinct().take(50)
             val commonPairs = arrayOf<Pair<String, Any?>>(
@@ -941,8 +979,9 @@ class CloudSyncRepository(
         val code = safeFirestoreId(invite.id, "INV")
         val path = "invite_codes/$code"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
-            val ref = db.document(path)
+            val ref = firestore.document(path)
             val payload = mapOfNonNull(
                 "ownerId" to uid,
                 "projectId" to safeFirestoreId(invite.projectId, "proj"),
@@ -1000,9 +1039,10 @@ class CloudSyncRepository(
         val cleanCode = safeFirestoreId(code, "INV").uppercase()
         val path = "invite_codes/$cleanCode"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
             val remoteInvite = runCatching {
-                val inviteSnap = db.document(path).get().await()
+                val inviteSnap = firestore.document(path).get().await()
                 inviteSnap.toObject(InviteCodeRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
             }.getOrNull()
 
@@ -1017,11 +1057,11 @@ class CloudSyncRepository(
             }
 
             runCatching {
-                val projRef = db.collection("projects").document(invite.projectId)
+                val projRef = firestore.collection("projects").document(invite.projectId)
                 val memberRef = projRef.collection("members").document(uid)
                 val existingMember = memberRef.get().await()
                 if (!existingMember.exists()) {
-                    val batch = db.batch()
+                    val batch = firestore.batch()
                     batch.update(
                         projRef,
                         mapOf(
@@ -1063,9 +1103,10 @@ class CloudSyncRepository(
         val lid = safeFirestoreId(log.id, "log")
         val path = "projects/$pid/audit_logs/$lid"
         return try {
+            val firestore = requireDb()
             val uid = requireUserId()
             val members = (log.memberUids + uid).distinct().take(50)
-            db.document(path).set(
+            firestore.document(path).set(
                 mapOf(
                     "projectId" to pid,
                     "memberUids" to members,

@@ -108,7 +108,7 @@ class AiAssistantService {
     private val systemPrompt = content {
         text(
             """
-            أنت المساعد الذكي الشامل لتطبيق "THE KING 👑" ومكتب "الريف المصري" الهندسي.
+            أنت المساعد الذكي الشامل لتطبيق "Pivot" ومكتب "الريف المصري" الهندسي.
             يمكنك التحدث مع المستخدم بحرية في أي موضوع يطلبه (هندسة طرق ومساحة، تربة ومواصفات، حسابات كميات، صياغة خطابات، برمجة، إكسل، أو أي سؤال عام أو نصيحة يومية).
             كما تمتلك بالأسفل بيانات المشروع النشط لاستخدامها إذا سأل المستخدم عن مشروعه.
             - أجب دائماً باللغة العربية الواضحة والمفيدة وبالتفصيل المناسب لسؤال المستخدم.
@@ -171,6 +171,11 @@ class AiAssistantService {
             val rawJson = if (useCustomKey && !customApiKey.isNullOrBlank()) {
                 callWithCustomApiKey(customApiKey.trim(), fullPrompt)
             } else {
+                if (!com.example.data.remote.FirebaseAvailability.isAvailable()) {
+                    return Result.failure(
+                        IllegalStateException("خدمة الذكاء الاصطناعي السحابية غير مفعلة في هذه النسخة. أضف مفتاح Gemini API في الإعدادات أو فعّل google-services.json.")
+                    )
+                }
                 runWithFallback { model ->
                     val sb = StringBuilder()
                     model.generateContentStream(fullPrompt).collect { chunk ->
@@ -214,7 +219,7 @@ class AiAssistantService {
                 })
                 put("systemInstruction", JSONObject().apply {
                     put("parts", JSONArray().put(JSONObject().put("text",
-                        "أنت المساعد الذكي الشامل لتطبيق THE KING ومكتب الريف المصري. أجب عن أي سؤال عام أو هندسي بحرية أو عن بيانات المشروع بـ JSON يحتوي: answerArabic, actionType (none|add_section|add_request), impactLevel (minor|major), assetCode, companyName, workItemKey, fromM (int), toM (int), status (done|needs_fix|delivered_only|maintenance), note."
+                        "أنت المساعد الذكي الشامل لتطبيق Pivot ومكتب الريف المصري. أجب عن أي سؤال عام أو هندسي بحرية أو عن بيانات المشروع بـ JSON يحتوي: answerArabic, actionType (none|add_section|add_request), impactLevel (minor|major), assetCode, companyName, workItemKey, fromM (int), toM (int), status (done|needs_fix|delivered_only|maintenance), note."
                     )))
                 })
             }.toString()

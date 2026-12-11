@@ -11,6 +11,7 @@ import com.example.data.local.LocalEntityMappers.toDomain
 import com.example.data.local.LocalEntityMappers.toEntity
 import com.example.data.local.SyncQueueEntity
 import com.example.data.remote.CloudSyncRepository
+import com.example.data.remote.FirebaseAvailability
 import com.example.domain.model.AssetRecord
 import com.example.domain.model.AttachmentRecord
 import com.example.domain.model.AuditLogRecord
@@ -23,8 +24,6 @@ import com.example.domain.model.ProjectRole
 import com.example.domain.model.SurveyPointRecord
 import com.example.domain.model.WorkSectionRecord
 import com.example.domain.security.Permissions
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -177,7 +176,7 @@ class AutoSyncCoordinator(
             ) { online, pending, blocked ->
                 Triple(online, pending, blocked)
             }.collectLatest { (online, pending, blocked) ->
-                val user = Firebase.auth.currentUser
+                val user = FirebaseAvailability.safeAuth()?.currentUser
                 _syncStatus.value = _syncStatus.value.copy(
                     isOnline = online,
                     isCloudLinked = user != null,
@@ -360,7 +359,7 @@ class AutoSyncCoordinator(
         scopedCompanyId: String? = null
     ) {
         if (projectId.isBlank() || uid.isBlank()) return
-        val email = Firebase.auth.currentUser?.email
+        val email = FirebaseAvailability.safeAuth()?.currentUser?.email
         val streamKey = "$uid:$projectId:${role.key}:${scopedCompanyId.orEmpty()}"
         if (!observedProjectStreams.add(streamKey)) return
 
@@ -500,7 +499,7 @@ class AutoSyncCoordinator(
 
     suspend fun drainPendingQueue() {
         drainMutex.withLock {
-            val user = Firebase.auth.currentUser ?: return
+            val user = FirebaseAvailability.safeAuth()?.currentUser ?: return
             val allPending = db.syncQueueDao().getAllPending()
                 .sortedWith(compareBy<SyncQueueEntity> { syncPriority(it) }.thenBy { it.createdAtMillis })
             if (allPending.isEmpty()) return

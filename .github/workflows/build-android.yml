@@ -67,6 +67,18 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Restore Firebase Config (if secret set)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ] && [ ! -f app/google-services.json ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 -d > app/google-services.json
+            echo "Restored app/google-services.json from GitHub Secret."
+          else
+            echo "No GOOGLE_SERVICES_JSON_BASE64 secret configured (app still runs safely in local mode)."
+          fi
+
       - name: Prepare Gradle Wrapper
         shell: bash
         run: |
@@ -125,19 +137,19 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist-outputs
-          cp app/build/outputs/apk/debug/app-debug.apk dist-outputs/THE_KING-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist-outputs/Pivot-debug.apk
           if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk dist-outputs/THE_KING-release.apk
+            cp app/build/outputs/apk/release/app-release.apk dist-outputs/Pivot-release.apk
           fi
           if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
-            cp app/build/outputs/bundle/release/app-release.aab dist-outputs/THE_KING-release.aab
+            cp app/build/outputs/bundle/release/app-release.aab dist-outputs/Pivot-release.aab
           fi
           ls -lh dist-outputs/
 
       - name: Upload APK / AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: THE_KING-Android-Build
+          name: Pivot-Android-Build
           path: dist-outputs/*
           retention-days: 30
 
@@ -153,7 +165,7 @@ jobs:
       - name: Download Built Artifacts
         uses: actions/download-artifact@v4
         with:
-          name: THE_KING-Android-Build
+          name: Pivot-Android-Build
           path: dist-outputs
 
       - name: Publish Tagged Release
@@ -169,7 +181,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "THE KING 👑 - Latest Build"
-          body: "أحدث نسخة APK من تطبيق THE KING 👑 تم بناؤها تلقائياً عبر GitHub Actions."
+          name: "Pivot - Latest Build"
+          body: "أحدث نسخة APK من تطبيق Pivot تم بناؤها تلقائياً عبر GitHub Actions."
           make_latest: true
           files: dist-outputs/*

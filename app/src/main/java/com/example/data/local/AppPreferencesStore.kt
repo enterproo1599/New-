@@ -102,7 +102,9 @@ class AppPreferencesStore(private val context: Context) {
 
         val resolvedTitle = when {
             rawTitle.isNullOrBlank() -> BrandConstants.APP_TITLE
-            rawTitle == "الريف المصري" || rawTitle == BrandConstants.LEGACY_APP_TITLE -> BrandConstants.APP_TITLE
+            rawTitle == "الريف المصري" ||
+                rawTitle == BrandConstants.LEGACY_APP_TITLE ||
+                rawTitle == BrandConstants.LEGACY_KING_TITLE -> BrandConstants.APP_TITLE
             else -> rawTitle
         }
         val resolvedOffice = when {
@@ -154,10 +156,15 @@ class AppPreferencesStore(private val context: Context) {
 
     suspend fun migrateLegacyBrandingIfNeeded() {
         context.dataStore.edit { p ->
-            if (p[Keys.MIGRATED_BRAND_V1] == true) return@edit
-            if (p[Keys.APP_TITLE].isNullOrBlank() || p[Keys.APP_TITLE] == BrandConstants.LEGACY_APP_TITLE) {
+            val currentTitle = p[Keys.APP_TITLE]
+            if (currentTitle.isNullOrBlank() ||
+                currentTitle == BrandConstants.LEGACY_APP_TITLE ||
+                currentTitle == BrandConstants.LEGACY_KING_TITLE ||
+                currentTitle == "الريف المصري"
+            ) {
                 p[Keys.APP_TITLE] = BrandConstants.APP_TITLE
             }
+            if (p[Keys.MIGRATED_BRAND_V1] == true) return@edit
             if (p[Keys.OFFICE_NAME].isNullOrBlank() || p[Keys.OFFICE_NAME] == BrandConstants.LEGACY_OFFICE_AR) {
                 p[Keys.OFFICE_NAME] = BrandConstants.OFFICE_ENGLISH
             }

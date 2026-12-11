@@ -306,11 +306,11 @@ fun LuxuryIntroSplash(
     )
 
     LaunchedEffect(Unit) {
-        delay(220)
+        delay(350)
         step2 = true
-        delay(240)
+        delay(350)
         step3 = true
-        delay(1080)
+        delay(1900)
         minDurationElapsed = true
     }
 
@@ -446,6 +446,18 @@ fun LuxuryIntroSplash(
                     .height(4.dp)
                     .clip(RoundedCornerShape(4.dp))
             )
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.material3.TextButton(
+                onClick = { if (initReady) onFinished() },
+                modifier = Modifier.testTag("splash_skip_button")
+            ) {
+                Text(
+                    text = "دخول الآن",
+                    color = brand.warmAmber,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }

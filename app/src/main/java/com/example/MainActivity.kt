@@ -51,6 +51,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.AppPreferencesStore
 import com.example.data.local.AppUserSettings
 import com.example.data.remote.CloudSyncRepository
+import com.example.data.remote.FirebaseAvailability
 import com.example.data.remote.configureAppCheck
 import com.example.data.sync.AutoSyncCoordinator
 import com.example.domain.model.AccessRequestRecord
@@ -67,13 +68,12 @@ import com.example.ui.theme.LuxuryIntroSplash
 import com.example.ui.theme.SiteProgressTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.MainViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -185,11 +185,15 @@ private fun RootNavigationGate(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
-    val auth = remember { Firebase.auth }
+    val isFirebaseReady = remember(context.applicationContext) {
+        FirebaseAvailability.ensureInitialized(context.applicationContext)
+    }
+    val auth = remember(isFirebaseReady) { FirebaseAvailability.safeAuth() }
     val cloudRepo = remember(context.applicationContext) { CloudSyncRepository(context.applicationContext) }
     val inviteLimiter = remember { InviteCodeAttemptLimiter() }
 
-    val cloudUser by auth.authUserFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val cloudUser by (auth?.authUserFlow() ?: flowOf(null))
+        .collectAsStateWithLifecycle(initialValue = auth?.currentUser)
     var localActor by remember { mutableStateOf<LocalActor?>(null) }
     var forceShowAuth by remember { mutableStateOf(false) }
     var pendingInviteCode by remember { mutableStateOf<String?>(null) }
@@ -228,7 +232,7 @@ private fun RootNavigationGate(
                 pendingInviteCode = null
                 myAccessRequest = null
                 gateState = MembershipGateState.Checking
-                auth.signOut()
+                auth?.signOut()
                 forceShowAuth = true
             }
         }
@@ -353,6 +357,7 @@ private fun RootNavigationGate(
         AuthScreen(
             settings = settings,
             limiter = inviteLimiter,
+            isCloudConfigured = isFirebaseReady,
             onToggleQuickTheme = toggleQuickTheme,
             onToggleHighContrast = toggleHighContrast,
             onGoogleAuthSuccess = { code ->

@@ -66,17 +66,14 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.data.local.AppUserSettings
-import com.example.domain.model.BrandConstants
+import com.example.data.remote.FirebaseAvailability
 import com.example.domain.security.InviteCodeAttemptLimiter
 import com.example.ui.theme.SiteProgressThemeTokens
 import com.example.ui.theme.VectorLetterALogo
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,6 +85,7 @@ private const val AUTH_TAG = "AuthScreen"
 fun AuthScreen(
     settings: AppUserSettings,
     limiter: InviteCodeAttemptLimiter = remember { InviteCodeAttemptLimiter() },
+    isCloudConfigured: Boolean = FirebaseAvailability.isAvailable(),
     onToggleQuickTheme: () -> Unit = {},
     onToggleHighContrast: () -> Unit = {},
     onGoogleAuthSuccess: (pendingCode: String?) -> Unit,
@@ -105,12 +103,6 @@ fun AuthScreen(
 
     val scheme = MaterialTheme.colorScheme
     val brand = SiteProgressThemeTokens.colors
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(context, credentialManager, scope) {
-            onGoogleAuthSuccess(null)
-        }
-    }
 
     LaunchedEffect(lockoutRemainingSec) {
         if (lockoutRemainingSec > 0) {
@@ -204,6 +196,23 @@ fun AuthScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        if (!isCloudConfigured) {
+                            Surface(
+                                color = scheme.secondaryContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_offline_mode_banner")
+                            ) {
+                                Text(
+                                    text = "الوضع المحلي مفعّل (إعدادات السحابة غير مدمجة في هذا الإصدار). يمكنك الدخول مباشرة كمدير النظام أو بالكود.",
+                                    color = scheme.onSecondaryContainer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
                         Button(
                             onClick = {
                                 isLoading = true
@@ -400,41 +409,6 @@ private fun resolveGoogleWebClientId(context: Context): String? {
     return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
-private fun attemptAutoSignIn(
-    context: Context,
-    credentialManager: CredentialManager,
-    scope: CoroutineScope,
-    onSuccess: () -> Unit
-) {
-    if (Firebase.auth.currentUser != null) {
-        onSuccess()
-        return
-    }
-    val clientId = resolveGoogleWebClientId(context) ?: return
-    val googleIdOption = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(true)
-        .setServerClientId(clientId)
-        .setAutoSelectEnabled(true)
-        .build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(googleIdOption)
-        .build()
-    scope.launch {
-        try {
-            val cred = credentialManager.getCredential(context, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onSuccess()
-            }
-        } catch (_: NoCredentialException) {
-            // No previously authorized Google account on device
-        } catch (_: Exception) {
-            // Silent check stays quiet on clean emulator
-        }
-    }
-}
-
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
@@ -443,6 +417,11 @@ fun onGoogleSignInClicked(
     onError: (String) -> Unit,
     onCancelled: () -> Unit
 ) {
+    val firebaseAuth = FirebaseAvailability.safeAuth()
+    if (firebaseAuth == null) {
+        onError("خدمات السحابة غير مفعّلة في هذا البناء (google-services.json غير مدمج). استخدم الدخول الفوري كمدير النظام أو الدخول بالكود.")
+        return
+    }
     val clientId = resolveGoogleWebClientId(context)
     if (clientId == null) {
         onError("إعداد Google Sign-In غير متوفر (default_web_client_id)")
@@ -459,7 +438,7 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onSuccess()
             } else {
                 onError("نوع الاعتماد غير متوافق مع Google")

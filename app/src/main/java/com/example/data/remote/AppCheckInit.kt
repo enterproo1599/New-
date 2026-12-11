@@ -6,10 +6,14 @@ import android.util.Log
 import androidx.core.content.edit
 import com.example.BuildConfig
 import com.example.R
+import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 private const val TAG = "AppCheckInit"
 
@@ -30,14 +34,52 @@ object AppCheckDiagnostics {
         internal set
 }
 
+/**
+ * Safe accessor for Firebase SDK singletons.
+ * Prevents crashes when an APK is built without google-services.json (e.g. open CI artifacts).
+ */
+object FirebaseAvailability {
+    fun ensureInitialized(context: Context): Boolean {
+        return runCatching {
+            val appCtx = context.applicationContext ?: context
+            if (FirebaseApp.getApps(appCtx).isNotEmpty()) {
+                true
+            } else {
+                FirebaseApp.initializeApp(appCtx) != null
+            }
+        }.getOrDefault(false)
+    }
+
+    fun isAvailable(): Boolean = runCatching {
+        FirebaseApp.getInstance()
+        true
+    }.getOrDefault(false)
+
+    fun safeAuth(): FirebaseAuth? = runCatching {
+        FirebaseApp.getInstance()
+        Firebase.auth
+    }.getOrNull()
+
+    fun safeFirestore(context: Context): FirebaseFirestore? = runCatching {
+        if (!ensureInitialized(context)) return null
+        val appCtx = context.applicationContext ?: context
+        val dbId = appCtx.getString(R.string.firestore_database_id)
+        FirebaseFirestore.getInstance(dbId)
+    }.getOrNull()
+}
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         AppCheckDiagnostics.firestoreDatabaseId = runCatching {
             context.getString(R.string.firestore_database_id)
         }.getOrDefault("")
 
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        if (!FirebaseAvailability.ensureInitialized(context)) {
+            AppCheckDiagnostics.isInitialized = false
+            AppCheckDiagnostics.providerName = "الوضع المحلي (بدون Firebase)"
+            AppCheckDiagnostics.statusNote = "ملف google-services.json غير مضمن — العمل محلياً مفعّل"
+            Log.w(TAG, "FirebaseApp unavailable (google-services.json missing); running in offline-safe mode.")
+            return
         }
 
         if (BuildConfig.DEBUG) {

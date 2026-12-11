@@ -155,7 +155,7 @@ object SitePhotoProcessor {
         uploaderUid: String
     ): AttachmentRecord = withContext(Dispatchers.IO) {
         val file = File(attachment.localPath)
-        if (!file.exists() || attachment.projectId.isBlank()) {
+        if (!file.exists() || attachment.projectId.isBlank() || !com.example.data.remote.FirebaseAvailability.isAvailable()) {
             return@withContext attachment.copy(uploaded = false)
         }
         try {
