@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">THE KING 👑</string>
+    <string name="brand_office_default">OFFICE OF PROF. DR. HASSAN MAHDY</string>
+    <string name="brand_client_default">شركة تنمية الريف المصري الجديد</string>
+    <string name="brand_engineer_label">إنشاء</string>
+    <string name="brand_engineer_default">ENG. AMR HUSSEIN EISSA</string>
+    <string name="brand_phone_default">01032258579</string>
+    <string name="sign_in_google">تسجيل الدخول بحساب Google</string>
+    <string name="sign_in_with_code">الدخول بالكود</string>
+    <string name="tab_dashboard">الرئيسية</string>
+    <string name="tab_map">الخريطة</string>
+    <string name="tab_assets">القطاعات</string>
+    <string name="tab_requests">الاستلامات</string>
+    <string name="tab_settings">الإعدادات</string>
+    <string name="empty_projects_title">المنصة جاهزة لاستقبال مشروعك الأول</string>
+    <string name="empty_projects_subtitle">ابدأ فارغاً بالكامل: أضف مشروعك يدوياً أو استورد ملف KMZ / DXF / CSV أو شارك ملف واتساب .txt ليتعرف التطبيق على الطرق والشركات تلقائياً.</string>
+</resources>
